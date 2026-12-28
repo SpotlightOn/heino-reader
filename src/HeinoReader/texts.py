@@ -4,7 +4,7 @@ Long strings live here so the window code stays wiring. VERSION is also the
 one place the About dialog reads; it mirrors ``pyproject.toml``.
 """
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 
 TOOLBAR_STYLE = """
     QToolBar QToolButton {
