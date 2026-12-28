@@ -217,7 +217,9 @@ class QtMarkdownView(QTextEdit):
             QUrl(url),
             placeholder_image(url),
         )
-        if self._remote_enabled:
+        # A URL that already failed stays on its placeholder instead of being
+        # downloaded again on every re-render.
+        if self._remote_enabled and not self._remote.is_failed(url):
             self._remote.fetch(url)
 
     def _on_remote_loaded(self, url: str, image: QImage) -> None:

@@ -382,12 +382,16 @@ def test_undecodable_download_emits_failure(qapp):
 class RecordingLoader:
     """Stand-in for RemoteImageLoader: no network, records requests."""
 
-    def __init__(self, cached=None):
+    def __init__(self, cached=None, failed=()):
         self.fetched = []
         self.store = dict(cached or {})
+        self.rejected = set(failed)
 
     def cached(self, url):
         return self.store.get(url)
+
+    def is_failed(self, url):
+        return url in self.rejected
 
     def fetch(self, url):
         self.fetched.append(url)
@@ -463,6 +467,21 @@ def test_qt_remote_image_falls_back_to_the_placeholder_on_failure(qtbot):
     view._on_remote_failed(url)
     QApplication.processEvents()
 
+    assert not image_resource(view, url).isNull()
+
+
+def test_qt_remote_image_that_failed_is_not_requested_again(qtbot):
+    """A 404 used to be downloaded on every re-render, i.e. while typing."""
+    url = "https://example.org/badge.png"
+    loader = RecordingLoader()
+    view = make_remote_view(qtbot, url, loader)
+    assert loader.fetched == [url]
+
+    loader.rejected.add(url)
+    view.set_markdown(f"![alt]({url})")
+    QApplication.processEvents()
+
+    assert loader.fetched == [url]
     assert not image_resource(view, url).isNull()
 
 
