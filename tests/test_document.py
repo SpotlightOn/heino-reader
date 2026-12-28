@@ -92,3 +92,13 @@ def test_write_reports_why_it_failed(tmp_path):
     assert document.write(tmp_path / "missing" / "notes.md") is False
 
     assert document.write_error != ""
+
+
+def test_text_without_a_line_break_defaults_to_lf(tmp_path):
+    path = tmp_path / "notes.md"
+    path.write_bytes(b"one line")
+    document = Document()
+
+    assert document.read(path) is True
+    assert document.line_ending == "\n"
+    assert document.markdown == "one line"

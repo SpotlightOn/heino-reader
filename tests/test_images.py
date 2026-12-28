@@ -384,6 +384,21 @@ def test_undecodable_download_emits_failure(qapp):
     assert loader.cached(url) is None
 
 
+def test_a_failed_download_is_remembered_and_not_requested_again(qapp):
+    loader = RemoteImageLoader()
+    manager = FakeManager()
+    loader._manager = manager
+    url = "https://example.org/broken.png"
+    loader._pending.add(url)
+
+    loader._finished(FakeReply(), url)
+    loader.fetch(url)
+
+    assert loader.is_failed(url) is True
+    assert loader.is_failed("https://example.org/other.png") is False
+    assert manager.urls == []
+
+
 # ------------------------------------------- Qt backend: remote image state
 
 class RecordingLoader:
@@ -527,6 +542,23 @@ def test_qt_existing_local_image_is_left_alone(qtbot, tmp_path):
     # Qt's own loader provides a QPixmap; ours would be a QImage placeholder.
     assert resource is not None and not isinstance(resource, QImage)
     assert resource.width() == 40
+
+
+def test_qt_data_uri_image_is_not_treated_as_a_file(qtbot):
+    url = "data:image/png;base64,AAAA"
+    view = QtMarkdownView()
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+
+    view.set_markdown(f"![alt]({url})")
+    QApplication.processEvents()
+
+    assert view._image_fragments()
+    resource = view.document().resource(
+        QTextDocument.ResourceType.ImageResource, QUrl(url)
+    )
+    # Qt handles the data URI itself; no placeholder is installed for it.
+    assert resource is not None and not isinstance(resource, QImage)
 
 
 def test_qt_image_without_a_resource_is_not_scaled(qtbot, image_doc):

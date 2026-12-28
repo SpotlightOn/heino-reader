@@ -130,6 +130,16 @@ def test_open_menu_item_loads_file(window, tmp_path, monkeypatch):
     assert "Opened Document" in window.document.markdown
 
 
+def test_cancelling_the_open_dialog_keeps_the_document(window, monkeypatch):
+    monkeypatch.setattr(HeinoReader.window, "ask_open_file", lambda parent, start: None)
+    before = window.document.markdown
+
+    window.open_dialog()
+
+    assert window.document.markdown == before
+    assert window.open_error == ""
+
+
 def test_save_is_disabled_in_view_mode(window):
     save_action = menu_action(window, "File", "Save")
     assert not save_action.isEnabled()
@@ -1276,6 +1286,21 @@ def test_opening_a_rejected_file_from_the_dialog_shows_the_reason(
 
     assert warnings and "Cannot open" in warnings[0][2]
     assert "not a regular file" in warnings[0][2]
+
+
+def test_a_read_error_is_remembered_as_open_error(window, md_file, monkeypatch):
+    monkeypatch.setattr(window.document, "read", lambda path: False)
+
+    assert window.open(md_file) is False
+    assert window.open_error == "the file could not be read"
+
+
+def test_directory_changed_for_an_unrelated_folder_is_ignored(window, md_file):
+    before = window.document.markdown
+
+    window._on_directory_changed(str(md_file.parent / "other"))
+
+    assert window.document.markdown == before
 
 
 def test_a_failed_save_is_shown_to_the_user(window, md_file, monkeypatch):
