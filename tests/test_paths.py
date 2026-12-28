@@ -105,6 +105,18 @@ def test_html_img_is_rewritten():
     assert result == '<img src="/base/dir/pics/a.png" alt="x">'
 
 
+def test_html_img_without_quotes_is_rewritten():
+    """HTML5 allows an unquoted src, which Qt would resolve against the cwd."""
+    result = resolve("<img src=pics/a.png alt=x>")
+    assert result == '<img src="/base/dir/pics/a.png" alt=x>'
+
+
+def test_html_img_with_a_space_keeps_the_quotes():
+    """A path with a space must not come back in angle brackets inside src."""
+    result = resolve('<img src="pics/a b.png">')
+    assert result == '<img src="/base/dir/pics/a b.png">'
+
+
 def test_html_img_external_is_untouched():
     markdown = '<img src="https://example.com/a.png">'
     assert resolve(markdown) == markdown

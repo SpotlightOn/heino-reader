@@ -304,7 +304,8 @@ _CODE_RE = re.compile(
 _INLINE_LINK_RE = re.compile(r"(!?\[[^\]\n]*\]\()([^)]*)(\))")
 _REF_DEF_RE = re.compile(r"(^[ \t]*\[[^\]\n]+\]:[ \t]*)([^\n]+)$", re.MULTILINE)
 _HTML_IMG_RE = re.compile(
-    r"(<img\b[^>]*?\bsrc\s*=\s*[\"'])([^\"']+)([\"'])", re.IGNORECASE
+    r"(<img\b[^>]*?\bsrc\s*=\s*)(?:([\"'])([^\"']+)\2|([^\s\"'>]+))",
+    re.IGNORECASE,
 )
 
 
@@ -325,6 +326,25 @@ def _resolve_url(url: str, base_dir: Path) -> str:
     if bracketed or " " in resolved or "(" in resolved or ")" in resolved:
         return f"<{resolved}>"
     return resolved
+
+
+def _resolve_html_src(url: str, base_dir: Path) -> str:
+    """Absolute path for the ``src`` of an HTML image tag.
+
+    The value sits inside an attribute, so unlike a markdown destination it
+    must never be wrapped in angle brackets.
+    """
+    if not url or _has_scheme(url):
+        return url
+    return str((base_dir / url).resolve())
+
+
+def _rewrite_html_img(match: re.Match[str], base_dir: Path) -> str:
+    """Rewrite one ``<img src>`` value, quoted or bare (HTML5 allows both)."""
+    lead, quote, quoted, bare = match.groups()
+    delimiter = quote or '"'
+    url = quoted if quote is not None else bare
+    return f"{lead}{delimiter}{_resolve_html_src(url, base_dir)}{delimiter}"
 
 
 def _rewrite_destination(dest: str, base_dir: Path) -> str:
@@ -357,8 +377,7 @@ def _resolve_relative_paths(markdown_text: str, base_dir: Path) -> str:
             segment,
         )
         segment = _HTML_IMG_RE.sub(
-            lambda m: m.group(1) + _resolve_url(m.group(2), base_dir) + m.group(3),
-            segment,
+            lambda m: _rewrite_html_img(m, base_dir), segment
         )
         return segment
 
