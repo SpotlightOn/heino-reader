@@ -274,3 +274,11 @@ def test_the_web_backend_reports_the_remote_image_setting(qtbot, doc):
     assert window.viewer.remote_images_enabled is True
     window.viewer.set_remote_images_enabled(False)
     assert window.viewer.remote_images_enabled is False
+
+
+def test_a_blockquoted_table_without_a_trailing_newline_renders():
+    """markdown-it 4.2.0 raised IndexError here, leaving the view stale."""
+    text = "> | a | b |\n> | --- | --- |\n> | 1 | 2 |\n> "
+
+    assert "<table" in markdown_to_html(text)
+    assert "<table" in markdown_to_html(text, qt=True)

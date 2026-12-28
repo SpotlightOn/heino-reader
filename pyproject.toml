@@ -28,7 +28,9 @@ classifiers = [
 # 6.12.1 is the floor: it fixed the 6.12.0 abort on Python 3.10/3.11
 # (PYSIDE-3474), so one requirement covers every supported interpreter.
 dependencies = [
-    "markdown-it-py>=4.2.0",
+    # 4.4.0 fixed an IndexError on a document ending in a blockquoted table
+    # without a trailing newline, which blanked the view.
+    "markdown-it-py>=4.4.0",
     "pygments>=2.21.0",
     "PySide6-Essentials>=6.12.1,<6.13",
 ]
