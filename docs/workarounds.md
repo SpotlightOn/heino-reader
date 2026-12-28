@@ -7,7 +7,7 @@ once the engine (or PySide6) catches up.
 
 Measurements were taken against Qt 6.11.3 in an 800 px wide window: the
 viewport is 784 px there (the scrollbar is always visible) and the text column
-752 px. The test suite asserts the same geometry on PySide6 6.11 and 6.12.
+752 px. The test suite asserts the same geometry.
 
 ## Qt text renderer
 
