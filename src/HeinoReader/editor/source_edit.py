@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QPainter, QPalette, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
@@ -92,9 +92,9 @@ class MarkdownSourceEdit(QPlainTextEdit):
     """Plain-text markdown editor with tab indenting and a quote bar.
 
     Tab / Shift+Tab indent or unindent the selected lines (all lines the
-    selection touches). Without a selection Tab just moves the cursor.
-    Enter continues an open quote or list item. Line numbers are optional;
-    see ``HeinoReader.editor.line_numbers``.
+    selection touches). Without a selection Tab inserts an indent at the
+    cursor. Enter continues an open quote or list item. Line numbers are
+    optional; see ``HeinoReader.editor.line_numbers``.
     """
 
     INDENT = "    "  # spaces, so files stay portable
@@ -113,12 +113,19 @@ class MarkdownSourceEdit(QPlainTextEdit):
         tab stop has to follow, because it is a pixel distance derived from
         the font's advance width.
         """
-        font = self.font()
-        font.setPointSizeF(point_size)
-        self.setFont(font)
-        self.setTabStopDistance(
-            self.fontMetrics().horizontalAdvance(self.INDENT)
-        )
+        # Zooming is not an edit: rehighlight() emits textChanged, which would
+        # otherwise mark the document dirty (and, in ensure(), overwrite the
+        # not-yet-loaded document with an empty buffer).
+        with QSignalBlocker(self):
+            font = self.font()
+            font.setPointSizeF(point_size)
+            self.setFont(font)
+            self.setTabStopDistance(
+                self.fontMetrics().horizontalAdvance(self.INDENT)
+            )
+            # Heading sizes are derived from this font, so the highlighting
+            # has to run again after a zoom.
+            self._highlighter.rehighlight()
 
     @property
     def highlighter(self) -> MarkdownHighlighter:
@@ -193,12 +200,7 @@ class MarkdownSourceEdit(QPlainTextEdit):
         # findBlock() takes a position, findBlockByNumber() a block number.
         first = document.findBlock(cursor.selectionStart()).blockNumber()
         last = document.findBlock(cursor.selectionEnd()).blockNumber()
-        # Rebuild the selection blockwise so no EOL characters get shifted.
         cursor.beginEditBlock()
-        cursor.setPosition(document.findBlockByNumber(first).position())
-        cursor.movePosition(
-            QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
-        )
         for number in range(first, last + 1):
             block = document.findBlockByNumber(number)
             if not block.isValid():
@@ -221,6 +223,15 @@ class MarkdownSourceEdit(QPlainTextEdit):
             else:
                 edit = QTextCursor(block)
                 edit.insertText(self.INDENT)
+        # Rebuild the selection afterwards, whole lines from the first through
+        # the last: Qt adjusts a live cursor when the text before it changes,
+        # so building it during the edits used to drop the first or last line.
+        cursor.setPosition(document.findBlockByNumber(first).position())
+        for number in range(first, last + 1):
+            cursor.movePosition(
+                QTextCursor.MoveOperation.EndOfBlock,
+                QTextCursor.MoveMode.KeepAnchor,
+            )
             if number != last:
                 cursor.movePosition(
                     QTextCursor.MoveOperation.NextBlock,

@@ -107,6 +107,9 @@ class ViewerWindow(QMainWindow):
         self.settings = Settings()
         self.document = Document(PLACEHOLDER_MD)
         self.scale = 1.0
+        # Why the last open() did not go through ("" when it did, or when the
+        # unsaved-changes prompt was cancelled). File -> Open shows it.
+        self.open_error = ""
         # Geometry to restore when leaving edit mode (None = never widened).
         self._pre_edit_geometry: QRect | None = None
 
@@ -123,6 +126,7 @@ class ViewerWindow(QMainWindow):
 
         self.watcher = QFileSystemWatcher(self)
         self.watcher.fileChanged.connect(self._on_file_changed)
+        self.watcher.directoryChanged.connect(self._on_directory_changed)
 
         self.setAcceptDrops(True)
         self.resize(800, 900)
@@ -134,10 +138,11 @@ class ViewerWindow(QMainWindow):
         self.set_scale(self.settings.get_float(SCALE_KEY, 1.0))
         self._sync_view_options()
 
-        if path is not None:
-            self.open(path)
-        else:
-            self.setWindowTitle("Heino Reader[*]")
+        # The title has to exist before the first open: when that file is
+        # rejected, the window would otherwise come up untitled and the [*]
+        # modified marker would have nowhere to show.
+        self.setWindowTitle("Heino Reader[*]")
+        if path is None or not self.open(path):
             self.render()
 
     @property
@@ -215,8 +220,12 @@ class ViewerWindow(QMainWindow):
             else str(Path.home())
         )
         path = ask_open_file(self, start)
-        if path is not None:
-            self.open(path)
+        if path is None:
+            return
+        if not self.open(path) and self.open_error:
+            QMessageBox.warning(
+                self, "Heino Reader", f"Cannot open {path.name}: {self.open_error}."
+            )
 
     @Slot()
     def save(self) -> bool:
@@ -252,6 +261,13 @@ class ViewerWindow(QMainWindow):
         """Write the buffer to ``path`` and clear the modified marker."""
         self.document.markdown = self.editor.text
         if not self.document.write(path):
+            # A failed save that only hits stderr leaves the user with a
+            # window that looks saved and an eventual loss of the text.
+            QMessageBox.warning(
+                self,
+                "Heino Reader",
+                f"Cannot save {path.name}: {self.document.write_error}.",
+            )
             return False
         self._show_modified()
         return True
@@ -497,20 +513,29 @@ class ViewerWindow(QMainWindow):
         else:
             event.ignore()
 
-    def open(self, path: Path) -> bool:
-        """Show ``path``, asking about unsaved changes first."""
+    def open(self, path: Path, *, external: bool = False) -> bool:
+        """Show ``path``, asking about unsaved changes first.
+
+        ``external`` marks a reload triggered by the file watcher: a file
+        that is momentarily missing (delete-then-write saves) must then keep
+        its history entry instead of being dropped as gone.
+        """
+        self.open_error = ""
         reason = rejection_reason(path)
         if reason is not None:
             print(
                 f"heino-reader: cannot open {path}: {reason}", file=sys.stderr
             )
+            self.open_error = reason
             # A history entry whose file disappeared must not stay clickable.
-            self.history.forget(path)
+            if not external:
+                self.history.forget(path)
             return False
         if not self._confirm_discard():
             return False
         previous = self.document.path
         if not self.document.read(path):
+            self.open_error = "the file could not be read"
             return False
         if self.editor.source is not None:
             replaced = self.editor.text != self.document.markdown
@@ -526,11 +551,30 @@ class ViewerWindow(QMainWindow):
 
     @Slot(str)
     def _on_file_changed(self, path: str) -> None:
-        # Many editors replace the file; ensure it stays watched.
-        if not self.watcher.files():
-            self.watcher.addPath(path)
-        if self.document.path is not None:
-            self.open(self.document.path)
+        # Many editors replace the file by renaming it, which drops the
+        # watch. Re-add it; when it is not back yet, watch the folder so the
+        # rewrite still reaches us.
+        if path not in self.watcher.files() and not self.watcher.addPath(path):
+            folder = str(Path(path).parent)
+            if folder not in self.watcher.directories():
+                self.watcher.addPath(folder)
+        if self.document.path is not None and self.document.path.is_file():
+            # external=True: a file that is only momentarily gone keeps its
+            # history entry instead of being dropped as gone for good.
+            self.open(self.document.path, external=True)
+
+    @Slot(str)
+    def _on_directory_changed(self, folder: str) -> None:
+        """A file that vanished mid-save reappears in its folder."""
+        path = self.document.path
+        if path is None or str(path.parent) != folder:
+            return
+        if (
+            path.is_file()
+            and str(path) not in self.watcher.files()
+            and self.watcher.addPath(str(path))
+        ):
+            self.open(path, external=True)
 
     # ----------------------------------------------------------- drag drop
 

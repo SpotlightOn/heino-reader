@@ -39,6 +39,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.file is not None:
+        args.file = args.file.expanduser()
+        if not args.file.is_absolute():
+            # A relative document path would leave the viewer's base
+            # directory relative too, and QUrl.fromLocalFile then gives
+            # ``file:sub`` instead of ``file:///...``, so relative images and
+            # links no longer resolve against the document's folder.
+            args.file = args.file.resolve()
         reason = rejection_reason(args.file)
         if reason is not None:
             print(

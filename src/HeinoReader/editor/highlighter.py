@@ -121,9 +121,10 @@ class MarkdownHighlighter(QSyntaxHighlighter):
         heading = self._heading.match(text)
         if heading:
             # Scale the size with the heading level, like the viewer does.
-            size = QFontDatabase.systemFont(
-                QFontDatabase.SystemFont.FixedFont
-            ).pointSizeF()
+            # The editor font, not the system fixed font: only that follows
+            # the zoom, otherwise headings stay at their initial size while
+            # the body text grows.
+            size = self.document().defaultFont().pointSizeF()
             if size > 0:
                 fmt = QTextCharFormat(self.format(0))
                 fmt.setFontWeight(QFont.Weight.Bold)

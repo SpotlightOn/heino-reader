@@ -84,7 +84,7 @@ Viewing:
 | `Ctrl+O` | Open a file |
 | `Ctrl+S` | Save (edit mode) |
 | `Ctrl+Shift+S` | Save as… (edit mode) |
-| `Ctrl+W` | Close the file |
+| `Ctrl+W` | Close the window (one document per window) |
 | `Ctrl+Q` | Quit |
 
 Editing (edit mode only):

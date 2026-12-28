@@ -104,6 +104,7 @@ class RemoteImageLoader(QObject):
         self._manager = QNetworkAccessManager(self)
         self._cache: dict[str, QImage] = {}
         self._pending: set[str] = set()
+        self._failed: set[str] = set()
 
     def cached(self, url: str) -> QImage | None:
         return self._cache.get(url)
@@ -111,9 +112,17 @@ class RemoteImageLoader(QObject):
     def is_pending(self, url: str) -> bool:
         return url in self._pending
 
+    def is_failed(self, url: str) -> bool:
+        """True once a download of ``url`` failed; it is not asked for again.
+
+        Without this a 404 is fetched on every re-render, which happens on
+        every pause while typing.
+        """
+        return url in self._failed
+
     def fetch(self, url: str) -> None:
-        """Start downloading ``url`` unless cached or already in flight."""
-        if url in self._cache or url in self._pending:
+        """Start downloading ``url`` unless cached, failed or in flight."""
+        if url in self._cache or url in self._pending or url in self._failed:
             return
         self._pending.add(url)
         request = QNetworkRequest(QUrl(url))
@@ -134,6 +143,7 @@ class RemoteImageLoader(QObject):
         if data and not image.loadFromData(data):
             image = svg_to_image(data)
         if image.isNull():
+            self._failed.add(url)
             self.failed.emit(url)
         else:
             self._cache[url] = image

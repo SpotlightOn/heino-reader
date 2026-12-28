@@ -274,3 +274,23 @@ def test_the_web_backend_reports_the_remote_image_setting(qtbot, doc):
     assert window.viewer.remote_images_enabled is True
     window.viewer.set_remote_images_enabled(False)
     assert window.viewer.remote_images_enabled is False
+
+
+def test_a_blockquoted_table_without_a_trailing_newline_renders():
+    """markdown-it 4.2.0 raised IndexError here, leaving the view stale."""
+    text = "> | a | b |\n> | --- | --- |\n> | 1 | 2 |\n> "
+
+    assert "<table" in markdown_to_html(text)
+    assert "<table" in markdown_to_html(text, qt=True)
+
+
+def test_switching_backends_reapplies_the_base_directory(qtbot, doc, tmp_path):
+    """The parked view keeps the base directory it was created with."""
+    window = make_window(qtbot, doc, RENDERER_QT)
+    other = tmp_path / "elsewhere"
+
+    assert window.viewer_area.switch(RENDERER_WEB)
+    window.viewer_area.set_base_dir(other)
+    assert window.viewer_area.switch(RENDERER_QT)
+
+    assert window.viewer_area.view.base_dir == other

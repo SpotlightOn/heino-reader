@@ -24,6 +24,7 @@ from HeinoReader.viewer.images import RemoteImageLoader, placeholder_image, svg_
 from HeinoReader.viewer.qt import QtMarkdownView
 from HeinoReader.viewer.render import (
     DOCUMENT_CSS,
+    _declarations,
     markdown_to_html,
     render_html_document,
 )
@@ -189,6 +190,12 @@ def test_content_layout_caps_and_centres_wide_windows():
     content, margin = content_layout(1400)
     assert content == MAX_CONTENT_WIDTH
     assert margin > DOCUMENT_MARGIN
+
+
+def test_the_web_body_column_matches_the_qt_text_column():
+    """Both renderers show the same column when switching between them."""
+    body = _declarations(DOCUMENT_CSS, frozenset({"body"}))
+    assert f"max-width: {MAX_CONTENT_WIDTH + 2 * int(DOCUMENT_MARGIN)}px" in body
 
 
 def test_content_layout_uses_full_width_on_narrow_windows():
@@ -377,17 +384,36 @@ def test_undecodable_download_emits_failure(qapp):
     assert loader.cached(url) is None
 
 
+def test_a_failed_download_is_remembered_and_not_requested_again(qapp):
+    loader = RemoteImageLoader()
+    manager = FakeManager()
+    loader._manager = manager
+    url = "https://example.org/broken.png"
+    loader._pending.add(url)
+
+    loader._finished(FakeReply(), url)
+    loader.fetch(url)
+
+    assert loader.is_failed(url) is True
+    assert loader.is_failed("https://example.org/other.png") is False
+    assert manager.urls == []
+
+
 # ------------------------------------------- Qt backend: remote image state
 
 class RecordingLoader:
     """Stand-in for RemoteImageLoader: no network, records requests."""
 
-    def __init__(self, cached=None):
+    def __init__(self, cached=None, failed=()):
         self.fetched = []
         self.store = dict(cached or {})
+        self.rejected = set(failed)
 
     def cached(self, url):
         return self.store.get(url)
+
+    def is_failed(self, url):
+        return url in self.rejected
 
     def fetch(self, url):
         self.fetched.append(url)
@@ -464,6 +490,75 @@ def test_qt_remote_image_falls_back_to_the_placeholder_on_failure(qtbot):
     QApplication.processEvents()
 
     assert not image_resource(view, url).isNull()
+
+
+def test_qt_remote_image_that_failed_is_not_requested_again(qtbot):
+    """A 404 used to be downloaded on every re-render, i.e. while typing."""
+    url = "https://example.org/badge.png"
+    loader = RecordingLoader()
+    view = make_remote_view(qtbot, url, loader)
+    assert loader.fetched == [url]
+
+    loader.rejected.add(url)
+    view.set_markdown(f"![alt]({url})")
+    QApplication.processEvents()
+
+    assert loader.fetched == [url]
+    assert not image_resource(view, url).isNull()
+
+
+def test_qt_missing_local_image_shows_a_placeholder(qtbot, tmp_path):
+    """Qt has no resource for a file that is gone, so nothing was drawn."""
+    view = QtMarkdownView()
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+    view.set_base_dir(tmp_path)
+
+    view.set_markdown("![alt](gone.png)")
+    QApplication.processEvents()
+
+    resource = view.document().resource(
+        QTextDocument.ResourceType.ImageResource, QUrl(str(tmp_path / "gone.png"))
+    )
+    assert isinstance(resource, QImage) and not resource.isNull()
+
+
+def test_qt_existing_local_image_is_left_alone(qtbot, tmp_path):
+    path = tmp_path / "pic.png"
+    make_image(path, 40, 20)
+    view = QtMarkdownView()
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+    view.set_base_dir(tmp_path)
+
+    view.set_markdown("![alt](pic.png)")
+    QApplication.processEvents()
+
+    # Iterating fragments forces layout, which makes Qt load the local file.
+    assert view._image_fragments()
+    resource = view.document().resource(
+        QTextDocument.ResourceType.ImageResource, QUrl(str(path))
+    )
+    # Qt's own loader provides a QPixmap; ours would be a QImage placeholder.
+    assert resource is not None and not isinstance(resource, QImage)
+    assert resource.width() == 40
+
+
+def test_qt_data_uri_image_is_not_treated_as_a_file(qtbot):
+    url = "data:image/png;base64,AAAA"
+    view = QtMarkdownView()
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+
+    view.set_markdown(f"![alt]({url})")
+    QApplication.processEvents()
+
+    assert view._image_fragments()
+    resource = view.document().resource(
+        QTextDocument.ResourceType.ImageResource, QUrl(url)
+    )
+    # Qt handles the data URI itself; no placeholder is installed for it.
+    assert resource is not None and not isinstance(resource, QImage)
 
 
 def test_qt_image_without_a_resource_is_not_scaled(qtbot, image_doc):

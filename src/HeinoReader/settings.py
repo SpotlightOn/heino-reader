@@ -8,6 +8,7 @@ overrides the directory, which the test suite uses to stay isolated.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, QStandardPaths
@@ -36,7 +37,16 @@ class Settings:
     def __init__(self, path: Path | None = None) -> None:
         if path is None:
             path = config_dir() / "settings.ini"
-        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as error:
+            # Settings are a convenience; an unwritable config directory must
+            # not keep the app from starting. QSettings then reads nothing
+            # and writes nowhere, so the session runs on the defaults.
+            print(
+                f"heino-reader: settings unavailable at {path}: {error}",
+                file=sys.stderr,
+            )
         self.path = path
         self._settings = QSettings(str(path), QSettings.Format.IniFormat)
 

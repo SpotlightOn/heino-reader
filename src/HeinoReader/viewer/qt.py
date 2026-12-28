@@ -111,11 +111,16 @@ class QtMarkdownView(QTextEdit):
         html = markdown_to_html(text, qt=True)
         self._has_images = "<img" in html
         self._fit_width = -1  # force a refit for the new content
+        scroll = self.verticalScrollBar().value()
         self.setHtml(html)
         self._apply_content_width()
-        self._apply_remote_images()
+        self._apply_image_resources()
         self._fit_tables()
         self._fit_images()
+        # setHtml() replaces the document and with it the scroll position,
+        # which would throw a scrolled view back to the top on every
+        # re-render - including the one after each pause while typing.
+        self.verticalScrollBar().setValue(scroll)
 
     def _apply_stylesheet(self) -> None:
         """Hand Qt the stylesheet with line heights it can apply directly.
@@ -191,13 +196,32 @@ class QtMarkdownView(QTextEdit):
 
     # ------------------------------------------------------ remote images
 
-    def _apply_remote_images(self) -> None:
-        """Attach cached, placeholder or in-flight resources for remote images."""
+    def _apply_image_resources(self) -> None:
+        """Attach cached, placeholder or in-flight resources for images.
+
+        Remote images go through the loader; a local one whose file is gone
+        gets the same placeholder, because Qt then has no resource at all and
+        would show nothing.
+        """
         if not self._has_images:
             return
         for _, _, image in self._image_fragments():
             if is_remote(image.name()):
                 self._apply_remote_resource(image.name())
+            else:
+                self._apply_local_resource(image.name())
+
+    def _apply_local_resource(self, name: str) -> None:
+        """Placeholder for a local image file that does not exist."""
+        url = QUrl(name)
+        if url.scheme() not in ("", "file"):
+            return  # data: and friends are not files on disk
+        path = Path(url.toLocalFile() or name)
+        if path.exists():
+            return
+        self.document().addResource(
+            QTextDocument.ResourceType.ImageResource, url, placeholder_image(name)
+        )
 
     def _apply_remote_resource(self, url: str) -> None:
         document = self.document()
@@ -212,7 +236,9 @@ class QtMarkdownView(QTextEdit):
             QUrl(url),
             placeholder_image(url),
         )
-        if self._remote_enabled:
+        # A URL that already failed stays on its placeholder instead of being
+        # downloaded again on every re-render.
+        if self._remote_enabled and not self._remote.is_failed(url):
             self._remote.fetch(url)
 
     def _on_remote_loaded(self, url: str, image: QImage) -> None:

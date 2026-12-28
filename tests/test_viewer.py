@@ -130,6 +130,16 @@ def test_open_menu_item_loads_file(window, tmp_path, monkeypatch):
     assert "Opened Document" in window.document.markdown
 
 
+def test_cancelling_the_open_dialog_keeps_the_document(window, monkeypatch):
+    monkeypatch.setattr(HeinoReader.window, "ask_open_file", lambda parent, start: None)
+    before = window.document.markdown
+
+    window.open_dialog()
+
+    assert window.document.markdown == before
+    assert window.open_error == ""
+
+
 def test_save_is_disabled_in_view_mode(window):
     save_action = menu_action(window, "File", "Save")
     assert not save_action.isEnabled()
@@ -842,6 +852,40 @@ def test_highlighter_styles_headings_bold_and_code(window):
     assert code.background().color() != base
 
 
+def test_heading_size_follows_the_zoom(window):
+    """The source pane must scale with the zoom, not stay at 9 pt."""
+    edit_action(window).trigger()
+    source = window.editor.source
+    source.setPlainText("# Title")
+    QApplication.processEvents()
+    before = layout_formats(source, "Title").fontPointSize()
+
+    window.set_scale(2.0)
+    QApplication.processEvents()
+
+    after = layout_formats(source, "Title").fontPointSize()
+    assert before > 0
+    assert after == pytest.approx(before * 2.0)
+
+
+def test_a_re_render_keeps_the_scroll_position(qtbot, tmp_path):
+    """setHtml() replaces the document and used to jump back to the top."""
+    body = "\n\n".join(f"Paragraph {i}." for i in range(300))
+    doc = tmp_path / "tall.md"
+    doc.write_text(f"# Title\n\n{body}\n", encoding="utf-8")
+    window = make_window(qtbot, doc)
+    bar = window.viewer.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0, timeout=2000)
+    bar.setValue(bar.maximum() // 2)
+    before = bar.value()
+    assert before > 0
+
+    window.viewer.set_markdown(window.document.markdown)
+    QApplication.processEvents()
+
+    assert bar.value() == before
+
+
 def test_a_fenced_block_stays_code_until_the_closing_fence(window):
     """The block state must survive body lines and empty lines, then reset."""
     edit_action(window).trigger()
@@ -922,7 +966,23 @@ def test_shift_tab_unindents_selected_lines(qtbot, window):
     assert source.toPlainText() == "first line\nsecond line\nthird line"
 
 
-def test_tab_without_selection_moves_the_cursor(qtbot, window):
+def test_tab_keeps_every_selected_line_selected(qtbot, window):
+    """The rebuilt selection used to stop one line short of the end."""
+    edit_action(window).trigger()
+    source = window.editor.source
+    source.setPlainText("aaa\nbbb\nccc")
+    cursor = source.textCursor()
+    cursor.setPosition(0)
+    for _ in range(2):
+        cursor.movePosition(cursor.MoveOperation.NextBlock, cursor.MoveMode.KeepAnchor)
+    cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
+    source.setTextCursor(cursor)
+    qtbot.keyClick(source, Qt.Key.Key_Tab)
+
+    assert source.textCursor().selectedText() == "    aaa     bbb     ccc"
+
+
+def test_tab_without_selection_indents_the_line(qtbot, window):
     edit_action(window).trigger()
     source = window.editor.source
     source.setPlainText("ab")
@@ -1183,6 +1243,92 @@ def test_a_recreated_file_is_watched_again(window, md_file, monkeypatch):
 
     # The reload attaches the path again through open(), hence twice.
     assert str(md_file) in added
+
+
+def test_a_file_recreated_after_a_delete_is_reloaded(window, md_file):
+    """delete-then-write saves drop the watch; the folder watch restores it."""
+    md_file.write_text("# From disk\n", encoding="utf-8")
+    window.watcher.removePaths([str(md_file)])
+    md_file.unlink()
+    window._on_file_changed(str(md_file))
+
+    md_file.write_text("# Back\n", encoding="utf-8")
+    window._on_directory_changed(str(md_file.parent))
+
+    assert window.document.markdown == "# Back\n"
+    assert str(md_file) in window.watcher.files()
+
+
+def test_a_file_gone_for_a_moment_keeps_its_history_entry(window, md_file):
+    """The watcher must not drop the entry of a file that is only replacing."""
+    window.open(md_file)
+    md_file.unlink()
+
+    window._on_file_changed(str(md_file))
+
+    assert md_file in window.history.paths()
+
+
+def test_opening_a_rejected_file_from_the_dialog_shows_the_reason(
+    window, tmp_path, monkeypatch
+):
+    warnings = []
+    monkeypatch.setattr(
+        HeinoReader.window, "ask_open_file", lambda parent, start: tmp_path
+    )
+    monkeypatch.setattr(
+        HeinoReader.window.QMessageBox,
+        "warning",
+        staticmethod(lambda *args: warnings.append(args)),
+    )
+
+    window.open_dialog()
+
+    assert warnings and "Cannot open" in warnings[0][2]
+    assert "not a regular file" in warnings[0][2]
+
+
+def test_a_read_error_is_remembered_as_open_error(window, md_file, monkeypatch):
+    monkeypatch.setattr(window.document, "read", lambda path: False)
+
+    assert window.open(md_file) is False
+    assert window.open_error == "the file could not be read"
+
+
+def test_directory_changed_for_an_unrelated_folder_is_ignored(window, md_file):
+    before = window.document.markdown
+
+    window._on_directory_changed(str(md_file.parent / "other"))
+
+    assert window.document.markdown == before
+
+
+def test_a_failed_save_is_shown_to_the_user(window, md_file, monkeypatch):
+    edit_action(window).trigger()
+    warnings = []
+
+    def fail(path):
+        window.document.write_error = "No space left on device"
+        return False
+
+    monkeypatch.setattr(window.document, "write", fail)
+    monkeypatch.setattr(
+        HeinoReader.window.QMessageBox,
+        "warning",
+        staticmethod(lambda *args: warnings.append(args)),
+    )
+
+    assert window.save() is False
+
+    assert warnings and "No space left on device" in warnings[0][2]
+
+
+def test_a_rejected_startup_file_still_titles_the_window(qtbot):
+    window = ViewerWindow(Path("/does/not/exist.md"))
+    qtbot.addWidget(window)
+
+    assert window.windowTitle() == "Heino Reader[*]"
+    assert window.open_error != ""
 
 
 # --------------------------------------------------------- backend switching
