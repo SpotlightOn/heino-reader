@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QSignalBlocker, Qt
 from PySide6.QtGui import QPainter, QPalette, QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit, QWidget
 
@@ -113,12 +113,19 @@ class MarkdownSourceEdit(QPlainTextEdit):
         tab stop has to follow, because it is a pixel distance derived from
         the font's advance width.
         """
-        font = self.font()
-        font.setPointSizeF(point_size)
-        self.setFont(font)
-        self.setTabStopDistance(
-            self.fontMetrics().horizontalAdvance(self.INDENT)
-        )
+        # Zooming is not an edit: rehighlight() emits textChanged, which would
+        # otherwise mark the document dirty (and, in ensure(), overwrite the
+        # not-yet-loaded document with an empty buffer).
+        with QSignalBlocker(self):
+            font = self.font()
+            font.setPointSizeF(point_size)
+            self.setFont(font)
+            self.setTabStopDistance(
+                self.fontMetrics().horizontalAdvance(self.INDENT)
+            )
+            # Heading sizes are derived from this font, so the highlighting
+            # has to run again after a zoom.
+            self._highlighter.rehighlight()
 
     @property
     def highlighter(self) -> MarkdownHighlighter:

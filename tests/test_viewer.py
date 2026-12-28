@@ -842,6 +842,22 @@ def test_highlighter_styles_headings_bold_and_code(window):
     assert code.background().color() != base
 
 
+def test_heading_size_follows_the_zoom(window):
+    """The source pane must scale with the zoom, not stay at 9 pt."""
+    edit_action(window).trigger()
+    source = window.editor.source
+    source.setPlainText("# Title")
+    QApplication.processEvents()
+    before = layout_formats(source, "Title").fontPointSize()
+
+    window.set_scale(2.0)
+    QApplication.processEvents()
+
+    after = layout_formats(source, "Title").fontPointSize()
+    assert before > 0
+    assert after == pytest.approx(before * 2.0)
+
+
 def test_a_re_render_keeps_the_scroll_position(qtbot, tmp_path):
     """setHtml() replaces the document and used to jump back to the top."""
     body = "\n\n".join(f"Paragraph {i}." for i in range(300))
