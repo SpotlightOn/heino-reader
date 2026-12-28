@@ -57,6 +57,7 @@ src/HeinoReader/      the package
   layout.py             text column geometry
   files.py              file validation (no binary/oversized files)
   settings.py           persistent settings in the XDG config directory
+  history.py            recently opened files and the Open Recent menu
   icons.py              toolbar icons (Material SVGs, theme fallbacks)
   utils.py              small shared helpers
   icon.svg              the application icon

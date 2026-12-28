@@ -102,6 +102,19 @@ def test_numeric_settings_round_trip_and_ignore_garbage():
     assert Settings().get_float(SCALE_KEY, 1.0) == pytest.approx(1.0)
 
 
+def test_integer_and_string_list_settings_round_trip():
+    settings = Settings()
+
+    settings.set_string("history/limit", "2")
+    assert Settings().get_int("history/limit", 4) == 2
+    settings.set_string("history/limit", "many")
+    assert Settings().get_int("history/limit", 4) == 4
+
+    settings.set_string_list("history/files", ["/tmp/a, b.md"])
+    assert Settings().get_string_list("history/files") == ["/tmp/a, b.md"]
+    assert Settings().get_string_list("history/missing") == []
+
+
 def test_zoom_and_line_numbers_survive_a_restart(qtbot, tmp_path):
     """A restart is: write through one window, then build a new one."""
     doc = tmp_path / "doc.md"

@@ -4,6 +4,14 @@
 
 ### Added
 
+- `File → Open Recent` lists the last four opened files, newest first; an
+  entry reads `../folder/name`, the count is `history/limit` in
+  `settings.ini`.
+
+## [0.3.0] - 2026-11-06
+
+### Added
+
 - Viewer: `View → Wrap Code` (default on) keeps long code lines inside the
   text column.
 - Viewer: the zoom level is remembered across restarts.
