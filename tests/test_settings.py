@@ -92,6 +92,17 @@ def test_config_dir_falls_back_to_the_home_folder(monkeypatch):
     assert config_dir() == Path.home() / ".config" / "heino-reader"
 
 
+def test_an_unusable_config_folder_does_not_stop_the_app(tmp_path, capsys):
+    """Settings are optional; a blocked config dir must not raise on start."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("", encoding="utf-8")
+
+    settings = Settings(blocker / "settings.ini")
+
+    assert "settings unavailable" in capsys.readouterr().err
+    settings.set_string(SCALE_KEY, "1.5")  # silently not persisted, no crash
+
+
 def test_numeric_settings_round_trip_and_ignore_garbage():
     settings = Settings()
 

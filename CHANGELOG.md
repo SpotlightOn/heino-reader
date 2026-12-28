@@ -13,6 +13,21 @@
 - PySide6 6.12.1 on every supported interpreter; the pin of Python 3.10/3.11
   to 6.11 is gone (PYSIDE-3474 fixed).
 
+### Fixed
+
+- Saving keeps the line endings of the file and any bytes that are not valid
+  UTF-8, instead of rewriting the whole file to LF and to `?` characters.
+- `File → Open` shows why a file was refused instead of doing nothing.
+- A file replaced by another program (delete-then-write) is watched again and
+  reloaded, and it keeps its entry in `Open Recent`.
+- A relative path on the command line is made absolute, so relative images and
+  links resolve against the document's folder.
+- A failed save is reported in a dialog instead of only on stderr.
+- A config directory that cannot be created no longer stops the app from
+  starting; the session then runs on the defaults.
+- The window keeps its title and the `[*]` modified marker when the file given
+  on the command line is refused.
+
 ## [0.3.0] - 2026-11-06
 
 ### Added

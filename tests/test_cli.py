@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 from typing import ClassVar
 
 import pytest
@@ -103,6 +104,19 @@ def test_main_refuses_a_missing_file_before_starting_qt(fake_qt):
 
     assert FakeApplication.created == []
     assert FakeWindow.created == []
+
+
+def test_a_relative_file_reaches_the_window_absolute(
+    fake_qt, markdown_file, monkeypatch
+):
+    """A relative base directory would break relative image and link URLs."""
+    monkeypatch.chdir(markdown_file.parent)
+
+    assert cli.main(["notes.md"]) == 0
+
+    window = FakeWindow.created[0]
+    assert window.path == Path("notes.md").resolve()
+    assert window.path.is_absolute()
 
 
 def test_the_module_entry_point_prints_the_usage():

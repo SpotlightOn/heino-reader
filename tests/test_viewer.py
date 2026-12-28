@@ -1185,6 +1185,77 @@ def test_a_recreated_file_is_watched_again(window, md_file, monkeypatch):
     assert str(md_file) in added
 
 
+def test_a_file_recreated_after_a_delete_is_reloaded(window, md_file):
+    """delete-then-write saves drop the watch; the folder watch restores it."""
+    md_file.write_text("# From disk\n", encoding="utf-8")
+    window.watcher.removePaths([str(md_file)])
+    md_file.unlink()
+    window._on_file_changed(str(md_file))
+
+    md_file.write_text("# Back\n", encoding="utf-8")
+    window._on_directory_changed(str(md_file.parent))
+
+    assert window.document.markdown == "# Back\n"
+    assert str(md_file) in window.watcher.files()
+
+
+def test_a_file_gone_for_a_moment_keeps_its_history_entry(window, md_file):
+    """The watcher must not drop the entry of a file that is only replacing."""
+    window.open(md_file)
+    md_file.unlink()
+
+    window._on_file_changed(str(md_file))
+
+    assert md_file in window.history.paths()
+
+
+def test_opening_a_rejected_file_from_the_dialog_shows_the_reason(
+    window, tmp_path, monkeypatch
+):
+    warnings = []
+    monkeypatch.setattr(
+        HeinoReader.window, "ask_open_file", lambda parent, start: tmp_path
+    )
+    monkeypatch.setattr(
+        HeinoReader.window.QMessageBox,
+        "warning",
+        staticmethod(lambda *args: warnings.append(args)),
+    )
+
+    window.open_dialog()
+
+    assert warnings and "Cannot open" in warnings[0][2]
+    assert "not a regular file" in warnings[0][2]
+
+
+def test_a_failed_save_is_shown_to_the_user(window, md_file, monkeypatch):
+    edit_action(window).trigger()
+    warnings = []
+
+    def fail(path):
+        window.document.write_error = "No space left on device"
+        return False
+
+    monkeypatch.setattr(window.document, "write", fail)
+    monkeypatch.setattr(
+        HeinoReader.window.QMessageBox,
+        "warning",
+        staticmethod(lambda *args: warnings.append(args)),
+    )
+
+    assert window.save() is False
+
+    assert warnings and "No space left on device" in warnings[0][2]
+
+
+def test_a_rejected_startup_file_still_titles_the_window(qtbot):
+    window = ViewerWindow(Path("/does/not/exist.md"))
+    qtbot.addWidget(window)
+
+    assert window.windowTitle() == "Heino Reader[*]"
+    assert window.open_error != ""
+
+
 # --------------------------------------------------------- backend switching
 
 def test_switching_to_the_web_backend_without_qtwebengine_explains(

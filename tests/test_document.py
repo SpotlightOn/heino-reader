@@ -57,3 +57,38 @@ def test_writing_marks_the_text_as_saved(tmp_path):
 
     assert path.read_text(encoding="utf-8") == "text"
     assert document.is_modified is False
+
+
+def test_a_crlf_file_keeps_its_line_endings(tmp_path):
+    """The editor works on LF; a save must not rewrite the whole file."""
+    path = tmp_path / "notes.md"
+    path.write_bytes(b"# One\r\n# Two\r\n")
+    document = Document()
+
+    assert document.read(path) is True
+    assert document.markdown == "# One\n# Two\n"
+    document.markdown = "# One\n# Three\n"
+
+    assert document.write(path) is True
+    assert path.read_bytes() == b"# One\r\n# Three\r\n"
+
+
+def test_bytes_that_are_not_utf8_survive_a_save(tmp_path):
+    """Latin-1 text read as UTF-8 would come back as replacement characters."""
+    path = tmp_path / "notes.md"
+    path.write_bytes(b"K\xf6nig\n")
+    document = Document()
+
+    assert document.read(path) is True
+    document.markdown += "und mehr\n"
+
+    assert document.write(path) is True
+    assert path.read_bytes() == b"K\xf6nig\nund mehr\n"
+
+
+def test_write_reports_why_it_failed(tmp_path):
+    document = Document("text")
+
+    assert document.write(tmp_path / "missing" / "notes.md") is False
+
+    assert document.write_error != ""
