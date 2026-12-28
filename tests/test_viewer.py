@@ -842,6 +842,24 @@ def test_highlighter_styles_headings_bold_and_code(window):
     assert code.background().color() != base
 
 
+def test_a_re_render_keeps_the_scroll_position(qtbot, tmp_path):
+    """setHtml() replaces the document and used to jump back to the top."""
+    body = "\n\n".join(f"Paragraph {i}." for i in range(300))
+    doc = tmp_path / "tall.md"
+    doc.write_text(f"# Title\n\n{body}\n", encoding="utf-8")
+    window = make_window(qtbot, doc)
+    bar = window.viewer.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0, timeout=2000)
+    bar.setValue(bar.maximum() // 2)
+    before = bar.value()
+    assert before > 0
+
+    window.viewer.set_markdown(window.document.markdown)
+    QApplication.processEvents()
+
+    assert bar.value() == before
+
+
 def test_a_fenced_block_stays_code_until_the_closing_fence(window):
     """The block state must survive body lines and empty lines, then reset."""
     edit_action(window).trigger()

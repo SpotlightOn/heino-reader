@@ -111,11 +111,16 @@ class QtMarkdownView(QTextEdit):
         html = markdown_to_html(text, qt=True)
         self._has_images = "<img" in html
         self._fit_width = -1  # force a refit for the new content
+        scroll = self.verticalScrollBar().value()
         self.setHtml(html)
         self._apply_content_width()
         self._apply_remote_images()
         self._fit_tables()
         self._fit_images()
+        # setHtml() replaces the document and with it the scroll position,
+        # which would throw a scrolled view back to the top on every
+        # re-render - including the one after each pause while typing.
+        self.verticalScrollBar().setValue(scroll)
 
     def _apply_stylesheet(self) -> None:
         """Hand Qt the stylesheet with line heights it can apply directly.
