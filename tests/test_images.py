@@ -24,6 +24,7 @@ from HeinoReader.viewer.images import RemoteImageLoader, placeholder_image, svg_
 from HeinoReader.viewer.qt import QtMarkdownView
 from HeinoReader.viewer.render import (
     DOCUMENT_CSS,
+    _declarations,
     markdown_to_html,
     render_html_document,
 )
@@ -189,6 +190,12 @@ def test_content_layout_caps_and_centres_wide_windows():
     content, margin = content_layout(1400)
     assert content == MAX_CONTENT_WIDTH
     assert margin > DOCUMENT_MARGIN
+
+
+def test_the_web_body_column_matches_the_qt_text_column():
+    """Both renderers show the same column when switching between them."""
+    body = _declarations(DOCUMENT_CSS, frozenset({"body"}))
+    assert f"max-width: {MAX_CONTENT_WIDTH + 2 * int(DOCUMENT_MARGIN)}px" in body
 
 
 def test_content_layout_uses_full_width_on_narrow_windows():

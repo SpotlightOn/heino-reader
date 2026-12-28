@@ -11,7 +11,10 @@
 html, body { margin: 0; padding: 0; }
 
 body {
-    max-width: 800px;
+    /* The Qt backend caps its text column at MAX_CONTENT_WIDTH (760 px), so
+       the web backend caps its body at 760 px plus the 16 px padding on each
+       side (border-box): 792 px. Both renderers then show the same column. */
+    max-width: 792px;
     margin: 0 auto;
     /* More air above and below than at the sides, growing with the
        viewport height like the Qt backend's frame margins. */
