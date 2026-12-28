@@ -126,6 +126,7 @@ class ViewerArea:
             except ImportError:
                 return False
             self._views[kind] = view
+        view.set_base_dir(self._base_dir)
         view.set_zoom(self._zoom)
         old = self.view
         visible = old.isVisible()
