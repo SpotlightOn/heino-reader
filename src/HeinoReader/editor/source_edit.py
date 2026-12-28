@@ -92,9 +92,9 @@ class MarkdownSourceEdit(QPlainTextEdit):
     """Plain-text markdown editor with tab indenting and a quote bar.
 
     Tab / Shift+Tab indent or unindent the selected lines (all lines the
-    selection touches). Without a selection Tab just moves the cursor.
-    Enter continues an open quote or list item. Line numbers are optional;
-    see ``HeinoReader.editor.line_numbers``.
+    selection touches). Without a selection Tab inserts an indent at the
+    cursor. Enter continues an open quote or list item. Line numbers are
+    optional; see ``HeinoReader.editor.line_numbers``.
     """
 
     INDENT = "    "  # spaces, so files stay portable
