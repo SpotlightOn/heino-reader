@@ -51,6 +51,24 @@ class Settings:
         value = self._settings.value(key, "true" if default else "false")
         return str(value).lower() in ("1", "true", "yes", "on")
 
+    def get_int(self, key: str, default: int = 0) -> int:
+        """Return a stored integer, or ``default`` when the file is broken."""
+        try:
+            return int(self._settings.value(key, default))
+        except (TypeError, ValueError):
+            return default
+
+    def get_string_list(self, key: str) -> list[str]:
+        """Return a stored list of strings; a single value counts as one."""
+        value = self._settings.value(key, [])
+        if isinstance(value, str):
+            return [value] if value else []
+        return [str(item) for item in value]
+
+    def set_string_list(self, key: str, values: list[str]) -> None:
+        self._settings.setValue(key, values)
+        self._settings.sync()
+
     def get_float(self, key: str, default: float = 0.0) -> float:
         """Return a stored number, or ``default`` when the file is broken."""
         try:

@@ -13,33 +13,30 @@ uv run python -m pytest --cov --cov-report=term-missing   # with coverage
 
 The app depends on `pyside6-essentials` only. QtWebEngine is the optional extra
 `web` (`pip install "heino-reader[web]"`), so the plugin is imported on demand
-only. PySide6 6.12 ships QtWebEngine as a separate `pyside6-webengine` wheel;
-6.11 has it inside `pyside6-addons`. Environment markers in `pyproject.toml`
-name whichever applies to the running interpreter.
+only; since 6.12 it ships as its own `pyside6-webengine` wheel.
 
 The `dev` dependency group pulls in QtWebEngine so the test suite can exercise
 both backends; the suite sets the headless Chromium flags itself.
 
 ## PySide6 versions
 
-Python 3.12 and newer get PySide6 6.12, older interpreters stay on 6.11.3.
+One requirement covers every supported interpreter:
+`PySide6-Essentials>=6.12.1,<6.13`.
 
-6.12.0 aborts on Python 3.10/3.11 once a `QTextCharFormat` is applied to a
-document of more than a few dozen blocks — the syntax highlighter alone is
+6.12.0 aborted on Python 3.10/3.11 once a `QTextCharFormat` is applied to a
+document of more than a few dozen blocks — the syntax highlighter alone was
 enough: it over-decrements the refcount of immortal objects, which those
-interpreters still free. Upstream fixed it in 6.12.1 (PYSIDE-3474), which is not
-released yet. Background and measurements:
-[upstream-bug-pyside6-6.12-none-dealloc.md](upstream-bug-pyside6-6.12-none-dealloc.md).
+interpreters still free. That is why the requirements used to pin older
+interpreters to 6.11. 6.12.1 fixed it (PYSIDE-3474). Background and
+measurements: [upstream-bug-pyside6-6.12-none-dealloc.md](upstream-bug-pyside6-6.12-none-dealloc.md).
 
-The reproducer only fails on 3.10/3.11, so test a candidate version with that
-interpreter:
+`scripts/check_pyside6_crash.py` reproduces the crash, so run it against a
+candidate version with an affected interpreter before adopting it:
 
 ```sh
-uv run python scripts/check_pyside6_crash.py   # 3.12+: exits 0
-uv sync --python 3.11 --group dev              # 6.11.3 leg, then run the suite
+uv run --python 3.11 --no-project --with pyside6-essentials==6.12.1 \
+    python scripts/check_pyside6_crash.py
 ```
-
-Once 6.12.1 is on PyPI, the markers collapse to a single requirement.
 
 ## Project layout
 
@@ -57,6 +54,7 @@ src/HeinoReader/      the package
   layout.py             text column geometry
   files.py              file validation (no binary/oversized files)
   settings.py           persistent settings in the XDG config directory
+  history.py            recently opened files and the Open Recent menu
   icons.py              toolbar icons (Material SVGs, theme fallbacks)
   utils.py              small shared helpers
   icon.svg              the application icon

@@ -4,6 +4,19 @@
 
 ### Added
 
+- `File → Open Recent` lists the last four opened files, newest first; an
+  entry reads `../folder/name`, the count is `history/limit` in
+  `settings.ini`.
+
+### Changed
+
+- PySide6 6.12.1 on every supported interpreter; the pin of Python 3.10/3.11
+  to 6.11 is gone (PYSIDE-3474 fixed).
+
+## [0.3.0] - 2026-11-06
+
+### Added
+
 - Viewer: `View → Wrap Code` (default on) keeps long code lines inside the
   text column.
 - Viewer: the zoom level is remembered across restarts.

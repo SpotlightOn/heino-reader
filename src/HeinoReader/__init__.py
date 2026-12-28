@@ -18,6 +18,7 @@ The package is a set of small modules rather than one API surface:
     viewer/         the two document backends and the one on screen
     chrome.py       menu bar and toolbars, built from the actions
     actions.py      every action with icon, shortcut and handler
+    history.py      recently opened files, stored in the settings file
     viewer/render.py  markdown and CSS to HTML, shared by both backends
 """
 

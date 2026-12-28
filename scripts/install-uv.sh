@@ -64,8 +64,7 @@ fi
 
 if [ "$WITH_WEB" -eq 1 ]; then
     echo "Installing the Heino Reader tool from $ROOT (with QtWebEngine)"
-    # The web extra adds pyside6-webengine on PySide6 6.12 and plain
-    # pyside6-addons on 6.11, so uv picks the right one.
+    # The web extra pulls in pyside6-addons and pyside6-webengine.
     uv tool install --force "$ROOT[web]"
 else
     echo "Installing the Heino Reader tool from $ROOT (without QtWebEngine)"

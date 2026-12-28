@@ -21,6 +21,7 @@ from .document import Document
 from .editor import ask_image, ask_link_url, ask_table_size, formatting
 from .editpane import EditorPane
 from .files import is_supported_path, rejection_reason
+from .history import RecentHistory
 from .icons import APP_DIR
 from .settings import (
     LINE_NUMBERS_KEY,
@@ -127,6 +128,7 @@ class ViewerWindow(QMainWindow):
         self.resize(800, 900)
 
         self.actions = Actions(self)
+        self.history = RecentHistory(self.settings, self, self.open)
         build_menu(self)
         build_toolbars(self)
         self.set_scale(self.settings.get_float(SCALE_KEY, 1.0))
@@ -502,6 +504,8 @@ class ViewerWindow(QMainWindow):
             print(
                 f"heino-reader: cannot open {path}: {reason}", file=sys.stderr
             )
+            # A history entry whose file disappeared must not stay clickable.
+            self.history.forget(path)
             return False
         if not self._confirm_discard():
             return False
@@ -516,6 +520,7 @@ class ViewerWindow(QMainWindow):
                 # A document must never be undoable into the one before it.
                 self.editor.clear_history()
         self._attach_path()
+        self.history.remember(path)
         self.render_now()
         return True
 

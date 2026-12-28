@@ -20,8 +20,14 @@ The same check applies to the Open dialog, the command line and drag & drop.
 
 - **Top toolbar:** decrease/increase font size, toggle edit mode, close the
   window — plus a zoom indicator such as `130%` in the right corner.
-- **Menu bar:** **File → Open… / Save / Save As… / Close**,
+- **Menu bar:** **File → Open… / Open Recent / Save / Save As… / Close**,
   **View → …**, **Help → About**. Saving is available in edit mode only.
+- **Open Recent:** the last four files that were opened, newest first; pick one
+  to open it again. An entry reads `../folder/name` (for example
+  `../ESP32-C3/README.md`), so same-named files stay apart; the tooltip holds
+  the full path. The list is empty on a first start, survives a restart and
+  drops entries whose file is gone. `history/limit` in `settings.ini` changes
+  the number of entries.
 - **Text column:** content is inset, capped at 760 px and centred, so lines stay
   readable no matter how wide the window is.
 - **Start screen:** app icon and a short guide (open, edit, zoom, remote images,

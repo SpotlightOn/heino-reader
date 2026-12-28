@@ -17,12 +17,11 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/SpotlightOn/heino-reader" alt="License: MIT"></a>
 </p>
 
-A fast document viewer for markdown files, built with PySide6.
+A sleek, fast markdown viewer built with PySide6.
 
-Heino Reader is named after [Heino – Heinz Georg Kramm](https://de.wikipedia.org/wiki/Heino),
-a German singer who turned his blond mane, black sunglasses and "Blau blüht der Enzian" into a
-decades-long fixture of German television. Known for constantly reinventing
-himself, he even [covered Rammstein songs](https://www.youtube.com/watch?v=uVZ__cDE0EI). Consider it an homage: dark glasses on, no fuss, just the text. 😎
+Inspired by German singer Heino ([Heinz Georg Kramm](https://de.wikipedia.org/wiki/Heino)),
+who constantly reinvents himself, Heino Reader reimagines classic markdown,
+giving you a fresh, modern reading experience. 😎
 
 Rendering is read-only: `markdown-it-py` turns CommonMark plus tables into
 HTML, Pygments colors the code, a stylesheet theme sets the look. The optional

@@ -25,26 +25,23 @@ classifiers = [
 # QtNetwork all ship with pyside6-essentials. QtWebEngine lives in
 # pyside6-addons and is therefore an optional extra.
 #
-# 6.12.0 aborts on Python <= 3.11: it over-decrements the refcount of immortal
-# objects such as None and True, which those interpreters still free
-# (PYSIDE-3474, fixed in 6.12.1). Python 3.12+ keeps 6.12; older interpreters
-# stay on 6.11 until 6.12.1 is out.
+# 6.12.1 is the floor: it fixed the 6.12.0 abort on Python 3.10/3.11
+# (PYSIDE-3474), so one requirement covers every supported interpreter.
 dependencies = [
     "markdown-it-py>=4.2.0",
     "pygments>=2.21.0",
-    "PySide6-Essentials>=6.6,<6.12; python_version < '3.12'",
-    "PySide6-Essentials>=6.12,<6.13; python_version >= '3.12'",
+    "PySide6-Essentials>=6.12.1,<6.13",
 ]
 
 [project.optional-dependencies]
 # pip install "heino-reader[web]" enables View -> Web Engine Renderer.
 # 6.12 moved QtWebEngine out of pyside6-addons into its own wheel. Only the
 # Linux wheel of pyside6-addons declares the "webengine" extra, so the wheel is
-# named directly; it needs pyside6-addons==6.12.0 on every platform.
+# named directly; pyside6-webengine pins pyside6-addons to the same version on
+# every platform.
 web = [
-    "PySide6-Addons>=6.6,<6.12; python_version < '3.12'",
-    "PySide6-Addons>=6.12,<6.13; python_version >= '3.12'",
-    "PySide6-WebEngine>=6.12,<6.13; python_version >= '3.12'",
+    "PySide6-Addons>=6.12.1,<6.13",
+    "PySide6-WebEngine>=6.12.1,<6.13",
 ]
 
 [project.urls]
@@ -93,9 +90,8 @@ packages = ["src/HeinoReader"]
 # The test suite exercises the WebEngine backend, so the dev environment
 # keeps QtWebEngine even though the app itself installs without it.
 dev = [
-    "PySide6-Addons>=6.6,<6.12; python_version < '3.12'",
-    "PySide6-Addons>=6.12,<6.13; python_version >= '3.12'",
-    "PySide6-WebEngine>=6.12,<6.13; python_version >= '3.12'",
+    "PySide6-Addons>=6.12.1,<6.13",
+    "PySide6-WebEngine>=6.12.1,<6.13",
     "pytest>=9.1.1",
     "pytest-cov>=7.1.0",
     "pytest-qt>=4.5.0",

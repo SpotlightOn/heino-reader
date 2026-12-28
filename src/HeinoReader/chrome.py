@@ -31,6 +31,7 @@ def build_menu(window: ViewerWindow) -> None:
 
     file_menu = window.menuBar().addMenu("&File")
     file_menu.addAction(actions.open)
+    file_menu.addMenu(window.history.menu)
     file_menu.addAction(actions.save)
     file_menu.addAction(actions.save_as)
     file_menu.addSeparator()
