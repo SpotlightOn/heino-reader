@@ -485,6 +485,43 @@ def test_qt_remote_image_that_failed_is_not_requested_again(qtbot):
     assert not image_resource(view, url).isNull()
 
 
+def test_qt_missing_local_image_shows_a_placeholder(qtbot, tmp_path):
+    """Qt has no resource for a file that is gone, so nothing was drawn."""
+    view = QtMarkdownView()
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+    view.set_base_dir(tmp_path)
+
+    view.set_markdown("![alt](gone.png)")
+    QApplication.processEvents()
+
+    resource = view.document().resource(
+        QTextDocument.ResourceType.ImageResource, QUrl(str(tmp_path / "gone.png"))
+    )
+    assert isinstance(resource, QImage) and not resource.isNull()
+
+
+def test_qt_existing_local_image_is_left_alone(qtbot, tmp_path):
+    path = tmp_path / "pic.png"
+    make_image(path, 40, 20)
+    view = QtMarkdownView()
+    qtbot.addWidget(view)
+    view.resize(500, 300)
+    view.set_base_dir(tmp_path)
+
+    view.set_markdown("![alt](pic.png)")
+    QApplication.processEvents()
+
+    # Iterating fragments forces layout, which makes Qt load the local file.
+    assert view._image_fragments()
+    resource = view.document().resource(
+        QTextDocument.ResourceType.ImageResource, QUrl(str(path))
+    )
+    # Qt's own loader provides a QPixmap; ours would be a QImage placeholder.
+    assert resource is not None and not isinstance(resource, QImage)
+    assert resource.width() == 40
+
+
 def test_qt_image_without_a_resource_is_not_scaled(qtbot, image_doc):
     window = ViewerWindow(image_doc)
     qtbot.addWidget(window)
