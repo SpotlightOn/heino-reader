@@ -200,12 +200,7 @@ class MarkdownSourceEdit(QPlainTextEdit):
         # findBlock() takes a position, findBlockByNumber() a block number.
         first = document.findBlock(cursor.selectionStart()).blockNumber()
         last = document.findBlock(cursor.selectionEnd()).blockNumber()
-        # Rebuild the selection blockwise so no EOL characters get shifted.
         cursor.beginEditBlock()
-        cursor.setPosition(document.findBlockByNumber(first).position())
-        cursor.movePosition(
-            QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
-        )
         for number in range(first, last + 1):
             block = document.findBlockByNumber(number)
             if not block.isValid():
@@ -228,6 +223,15 @@ class MarkdownSourceEdit(QPlainTextEdit):
             else:
                 edit = QTextCursor(block)
                 edit.insertText(self.INDENT)
+        # Rebuild the selection afterwards, whole lines from the first through
+        # the last: Qt adjusts a live cursor when the text before it changes,
+        # so building it during the edits used to drop the first or last line.
+        cursor.setPosition(document.findBlockByNumber(first).position())
+        for number in range(first, last + 1):
+            cursor.movePosition(
+                QTextCursor.MoveOperation.EndOfBlock,
+                QTextCursor.MoveMode.KeepAnchor,
+            )
             if number != last:
                 cursor.movePosition(
                     QTextCursor.MoveOperation.NextBlock,

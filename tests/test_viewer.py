@@ -956,7 +956,23 @@ def test_shift_tab_unindents_selected_lines(qtbot, window):
     assert source.toPlainText() == "first line\nsecond line\nthird line"
 
 
-def test_tab_without_selection_moves_the_cursor(qtbot, window):
+def test_tab_keeps_every_selected_line_selected(qtbot, window):
+    """The rebuilt selection used to stop one line short of the end."""
+    edit_action(window).trigger()
+    source = window.editor.source
+    source.setPlainText("aaa\nbbb\nccc")
+    cursor = source.textCursor()
+    cursor.setPosition(0)
+    for _ in range(2):
+        cursor.movePosition(cursor.MoveOperation.NextBlock, cursor.MoveMode.KeepAnchor)
+    cursor.movePosition(cursor.MoveOperation.EndOfBlock, cursor.MoveMode.KeepAnchor)
+    source.setTextCursor(cursor)
+    qtbot.keyClick(source, Qt.Key.Key_Tab)
+
+    assert source.textCursor().selectedText() == "    aaa     bbb     ccc"
+
+
+def test_tab_without_selection_indents_the_line(qtbot, window):
     edit_action(window).trigger()
     source = window.editor.source
     source.setPlainText("ab")
