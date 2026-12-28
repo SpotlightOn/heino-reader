@@ -27,6 +27,16 @@
   starting; the session then runs on the defaults.
 - The window keeps its title and the `[*]` modified marker when the file given
   on the command line is refused.
+- The Qt viewer keeps its scroll position when the document is re-rendered.
+- A document ending in a blockquoted table no longer blanks the view
+  (markdown-it-py 4.4.0).
+- Source-editor headings scale with the zoom instead of staying at a fixed size.
+- Tab / Shift+Tab keeps all selected lines selected after indenting.
+- A remote image that failed to load is not downloaded again on every re-render.
+- A missing local image shows the same placeholder as an unavailable remote one.
+- Switching renderers keeps the document's folder for relative links and images.
+- HTML `<img src>` without quotes is resolved against the document's folder.
+- Both renderers show the same text column width.
 
 ## [0.3.0] - 2026-11-06
 
