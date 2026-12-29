@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Switching the Web Engine renderer on and off and then closing the window no
+  longer leaves a parked Chromium view behind that crashes on exit.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

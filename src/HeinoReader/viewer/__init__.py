@@ -132,6 +132,9 @@ class ViewerArea:
         visible = old.isVisible()
         sizes = self._splitter.sizes()
         self._splitter.replaceWidget(self._splitter.indexOf(old), view)
+        # QSplitter.replaceWidget() unparents old into an orphan top-level window.
+        old.setParent(self._parent)
+        old.hide()
         if sizes:
             self._splitter.setSizes(sizes)
         self.view = view

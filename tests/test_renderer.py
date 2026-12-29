@@ -247,6 +247,19 @@ def test_switching_to_the_current_backend_changes_nothing(qtbot, doc):
     assert window.viewer is view
 
 
+def test_a_parked_view_stays_owned_by_its_window(qtbot, doc, monkeypatch):
+    monkeypatch.setattr(
+        HeinoReader.viewer,
+        "create_markdown_view",
+        lambda kind, parent: QtMarkdownView(parent),
+    )
+    window = make_window(qtbot, doc, RENDERER_WEB)
+    parked = window.viewer
+    window.viewer_area.switch(RENDERER_QT)
+    assert parked.parent() is window
+    assert not parked.isWindow()
+
+
 def test_switching_to_a_backend_that_cannot_be_created_reports_it(
     qtbot, doc, monkeypatch
 ):
