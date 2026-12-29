@@ -26,6 +26,14 @@ viewport is 784 px there (the scrollbar is always visible) and the text column
 | Every `line-height` is rewritten to a percentage | Qt reads the number as a share of the font's natural line height; CSS means a multiple of the font size. | `viewer/render.py`, `qt_stylesheet()` |
 | The body font size is converted from px to pt | Qt sizes fonts in points and scales them with the screen DPI, while CSS pixel sizes are DPI blind inside `QTextDocument`. | `viewer/render.py`, `viewer_body_point_size()` |
 | Relative image and link targets are rewritten to absolute paths | Qt resolves relative paths against the process working directory, not the document's directory. | `viewer/render.py`, `_resolve_relative_paths()` |
+| Heading anchors use `<a name="…">` inside the heading tag | Qt's HTML parser ignores `id` attributes on headings; only `<a name>` registers an anchor. | `viewer/render.py`, `_heading_open_qt()` |
+
+## Web Engine renderer
+
+| Measure | Why it is needed | Where |
+| --- | --- | --- |
+| Link clicks are handled through a `Qt.QueuedConnection` signal, never synchronously in `acceptNavigationRequest()` | `acceptNavigationRequest()` runs inside Chromium's navigation controller callback. Calling `setHtml()` or opening a dialog there and returning `False` is reentrant: measured `SIGTRAP` (`int3`) in `libQt6WebEngineCore` on a real link click. Emitting a queued signal returns `False` immediately and runs the handler once the callback has returned. | `viewer/web.py`, `MarkdownPage` |
+| Initial `#anchor` scrolling waits for `loadFinished(ok=True)` | `setHtml()` resets the scroll position and loads asynchronously, while `loadFinished(False)` is also emitted for a rejected navigation. `ApplicationWorld` JavaScript runs even with page `JavascriptEnabled=False`. | `viewer/web.py`, `_apply_pending_anchor()`, `scroll_to_anchor()` |
 
 ## Verification status
 

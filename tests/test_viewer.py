@@ -719,7 +719,7 @@ def test_relative_links_stay_relative_for_the_base_directory(window):
     assert 'href="https://example.org"' in html
 
 
-def test_link_click_opens_external_url(monkeypatch):
+def test_link_click_opens_external_url(qapp, monkeypatch):
     opened = []
     monkeypatch.setattr(HeinoReader.viewer.web, "open_external", opened.append)
     page = MarkdownPage()
@@ -729,10 +729,11 @@ def test_link_click_opens_external_url(monkeypatch):
         True,
     )
     assert accepted is False
+    qapp.processEvents()
     assert [url.toString() for url in opened] == ["https://example.org"]
 
 
-def test_link_click_opens_local_file(monkeypatch, tmp_path):
+def test_link_click_opens_local_file(qapp, monkeypatch, tmp_path):
     opened = []
     monkeypatch.setattr(HeinoReader.viewer.web, "open_external", opened.append)
     target = tmp_path / "other.md"
@@ -743,6 +744,7 @@ def test_link_click_opens_local_file(monkeypatch, tmp_path):
         True,
     )
     assert accepted is False
+    qapp.processEvents()
     assert opened[0].toLocalFile() == str(target)
 
 

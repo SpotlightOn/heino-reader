@@ -16,6 +16,7 @@ from HeinoReader.editor.dialogs import (
 )
 from HeinoReader.window import (
     ask_discard_changes,
+    ask_external_link,
     ask_open_file,
     ask_save_file,
     show_about,
@@ -254,3 +255,20 @@ def test_ask_discard_changes_maps_the_button(
     monkeypatch.setattr(HeinoReader.window, "QMessageBox", make_box)
 
     assert ask_discard_changes(None, "notes.md") is expected
+
+
+@pytest.mark.parametrize(("answer", "expected"), [("Open", True), ("Cancel", False)])
+def test_ask_external_link_maps_the_button(
+    monkeypatch, qapp, answer, expected
+):
+    box = FakeMessageBox()
+    box.answer = answer
+
+    def make_box(parent=None):
+        return box
+
+    make_box.Icon = QMessageBox.Icon
+    make_box.ButtonRole = QMessageBox.ButtonRole
+    monkeypatch.setattr(HeinoReader.window, "QMessageBox", make_box)
+
+    assert ask_external_link(None, "https://example.org") is expected

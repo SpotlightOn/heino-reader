@@ -57,6 +57,10 @@ def test_anchor_is_untouched():
     assert resolve("[top](#top)") == "[top](#top)"
 
 
+def test_relative_link_fragment_is_kept_separate_from_path():
+    assert resolve("[x](api.md#internal)") == "[x](/base/dir/api.md#internal)"
+
+
 def test_protocol_relative_url_is_untouched():
     markdown = "![a](//example.com/a.png)"
     assert resolve(markdown) == markdown
