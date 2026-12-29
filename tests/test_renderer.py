@@ -21,7 +21,7 @@ from HeinoReader.viewer import (
     web_engine_available,
 )
 from HeinoReader.viewer.qt import QtMarkdownView
-from HeinoReader.viewer.render import markdown_to_html
+from HeinoReader.viewer.render import _qt_parser, markdown_to_html
 from HeinoReader.viewer.web import WebMarkdownView
 from HeinoReader.window import ViewerWindow
 
@@ -191,6 +191,22 @@ def test_headings_get_github_style_ids_for_web():
 def test_qt_headings_carry_named_anchors():
     html = markdown_to_html("## Internal Stuff\n", qt=True)
     assert '<h2><a name="internal-stuff"></a>Internal Stuff</h2>' in html
+
+
+def test_empty_heading_gets_the_fallback_section_id():
+    html = markdown_to_html("#\n", qt=True)
+    assert '<h1><a name="section"></a></h1>' in html
+
+
+def test_heading_without_assigned_id_renders_a_plain_tag():
+    """Block-parsed tokens skip core rules, so they carry no id attribute."""
+    tokens = []
+    _qt_parser.block.parse("# Title\n", _qt_parser, {}, tokens)
+
+    html = _qt_parser.renderer.render(tokens, _qt_parser.options, {})
+
+    assert html.startswith("<h1>")
+    assert "<a name=" not in html
 
 
 # --------------------------------------------------------- backend isolation

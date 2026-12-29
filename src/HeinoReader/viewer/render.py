@@ -118,7 +118,7 @@ def _heading_open_qt(renderer, tokens, index, options, env) -> str:
     anchor = token.attrGet("id")
     if anchor:
         return f'<{token.tag}><a name="{escape(anchor, quote=True)}"></a>'
-    return renderer.renderToken(tokens, index, options)
+    return renderer.renderToken(tokens, index, options, env)
 
 
 def _make_parser(*, qt: bool) -> MarkdownIt:
@@ -375,8 +375,6 @@ def _resolve_url(url: str, base_dir: Path) -> str:
     if not target or _has_scheme(target):
         return url
     path_part, hash_sep, fragment = target.partition("#")
-    if not path_part:
-        return url
     resolved = str((base_dir / path_part).resolve())
     if hash_sep:
         resolved = f"{resolved}#{fragment}"

@@ -156,6 +156,30 @@ def test_relative_target_without_base_dir_is_external(tmp_path):
     assert classify_link(QUrl("other.md")).kind == LINK_EXTERNAL
 
 
+def test_empty_url_is_an_anchor_without_fragment():
+    target = classify_link(QUrl(""))
+
+    assert target.kind == LINK_ANCHOR
+    assert target.fragment == ""
+
+
+def test_query_only_url_without_path_is_an_anchor():
+    target = classify_link(QUrl("?page=2"))
+
+    assert target.kind == LINK_ANCHOR
+    assert target.fragment == ""
+
+
+def test_absolute_path_without_file_scheme_needs_no_base_dir(tmp_path):
+    doc = tmp_path / "other.md"
+    doc.write_text("# Other\n", encoding="utf-8")
+
+    target = classify_link(QUrl(str(doc)))
+
+    assert target.kind == LINK_MARKDOWN
+    assert target.path == doc
+
+
 # --------------------------------------------------------- new windows
 
 
@@ -249,6 +273,43 @@ def test_an_in_page_hash_link_scrolls_without_opening_a_window(
     assert window.viewer.verticalScrollBar().value() > 0
     assert calls == []
     assert window.document.path == start
+
+
+def test_handle_link_with_fragment_scrolls_via_viewer_area(
+    qtbot, tmp_path, confirm_external
+):
+    calls, _ = confirm_external
+    body = "\n\n".join(f"Paragraph {i} " + "text " * 30 for i in range(80))
+    start = tmp_path / "start.md"
+    start.write_text(
+        f"# Start\n\n{body}\n\n## Second Part\n\nEnd.\n",
+        encoding="utf-8",
+    )
+    window = make_window(qtbot, start)
+    before = set(top_windows())
+
+    window._handle_link(QUrl("#second-part"))
+
+    assert window.viewer.verticalScrollBar().value() > 0
+    assert window.viewer_area.scroll_to_anchor("second-part") is True
+    assert set(top_windows()) == before
+    assert calls == []
+
+
+def test_handle_link_with_empty_fragment_does_not_scroll(
+    qtbot, tmp_path, confirm_external
+):
+    calls, _ = confirm_external
+    start = tmp_path / "start.md"
+    start.write_text("# Start\n\nBody.\n", encoding="utf-8")
+    window = make_window(qtbot, start)
+    before = set(top_windows())
+
+    window._handle_link(QUrl(""))
+
+    assert window.viewer.verticalScrollBar().value() == 0
+    assert set(top_windows()) == before
+    assert calls == []
 
 
 def test_link_click_does_not_prompt_about_parent_unsaved_changes(
@@ -471,6 +532,36 @@ def test_web_backend_scrolls_to_heading_anchor_on_open(qtbot, tmp_path):
         return bool(seen) and seen[-1] > 0
 
     qtbot.waitUntil(scrolled_past_top, timeout=5000)
+
+
+def test_web_failed_load_keeps_the_pending_anchor(qtbot):
+    if not web_engine_available():
+        pytest.skip("QtWebEngine is not installed")
+    from HeinoReader.viewer.web import WebMarkdownView
+
+    view = WebMarkdownView()
+    qtbot.addWidget(view)
+    view.set_markdown("# Title\n\n## Sec\n", anchor="sec")
+
+    # Rejected link navigations emit loadFinished(False) and must not
+    # consume the anchor waiting for the real document load.
+    view.loadFinished.emit(False)
+
+    assert view._pending_anchor == "sec"
+
+
+def test_web_load_without_pending_anchor_is_a_noop(qtbot):
+    if not web_engine_available():
+        pytest.skip("QtWebEngine is not installed")
+    from HeinoReader.viewer.web import WebMarkdownView
+
+    view = WebMarkdownView()
+    qtbot.addWidget(view)
+    view.set_markdown("# Title\n")
+
+    view._apply_pending_anchor(True)
+
+    assert view._pending_anchor is None
 
 
 def _poll_scroll_y(view, seen) -> None:
