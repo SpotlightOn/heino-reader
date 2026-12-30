@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QFileSystemWatcher, QRect, Qt, Slot
+from PySide6.QtCore import QFileSystemWatcher, QRect, Qt, QUrl, Slot
 from PySide6.QtWidgets import (
     QFileDialog,
     QMainWindow,
@@ -23,6 +23,13 @@ from .editpane import EditorPane
 from .files import is_supported_path, rejection_reason
 from .history import RecentHistory
 from .icons import APP_DIR
+from .links import (
+    LINK_ANCHOR,
+    LINK_EXTERNAL,
+    LINK_MARKDOWN,
+    LINK_MISSING,
+    classify_link,
+)
 from .settings import (
     LINE_NUMBERS_KEY,
     REMOTE_IMAGES_KEY,
@@ -32,6 +39,7 @@ from .settings import (
     Settings,
 )
 from .texts import ABOUT_TEXT, PLACEHOLDER_MD, WEB_EXTRA_HINT
+from .utils import open_external
 from .viewer import (
     DEFAULT_RENDERER,
     RENDERER_QT,
@@ -49,6 +57,9 @@ MAX_SCALE = 4.0
 # panes do not get cramped; on smaller screens it is clamped to the usable
 # screen width. Leaving edit mode restores the previous size.
 EDIT_MODE_WIDTH = 1200
+
+# Keeps child windows created from links alive until Qt deletes them on close.
+_LIVE_WINDOWS: set[ViewerWindow] = set()
 
 
 def ask_open_file(parent: QWidget, start_dir: str) -> Path | None:
@@ -97,13 +108,37 @@ def ask_discard_changes(parent: QWidget, name: str) -> str:
     return "cancel"
 
 
+def ask_external_link(parent: QWidget, target: str) -> bool:
+    """Ask before opening a link outside the viewer; Cancel is the default."""
+    box = QMessageBox(parent)
+    box.setWindowTitle("Open External Link")
+    box.setText(
+        "This link opens outside Heino Reader in the default application "
+        "(browser for web links)."
+    )
+    box.setInformativeText(target)
+    box.setIcon(QMessageBox.Icon.Question)
+    open_button = box.addButton("Open", QMessageBox.ButtonRole.AcceptRole)
+    cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+    box.setDefaultButton(cancel)
+    box.exec()
+    return box.clickedButton() is open_button
+
+
 class ViewerWindow(QMainWindow):
     """Read-only markdown viewer with zoom and an optional source pane."""
 
     def __init__(
-        self, path: Path | None = None, renderer: str | None = None
+        self,
+        path: Path | None = None,
+        renderer: str | None = None,
+        *,
+        anchor: str = "",
+        scale: float | None = None,
     ) -> None:
         super().__init__()
+        _LIVE_WINDOWS.add(self)
+        self.destroyed.connect(lambda *_: _LIVE_WINDOWS.discard(self))
         self.settings = Settings()
         self.document = Document(PLACEHOLDER_MD)
         self.scale = 1.0
@@ -133,16 +168,22 @@ class ViewerWindow(QMainWindow):
 
         self.actions = Actions(self)
         self.history = RecentHistory(self.settings, self, self.open)
+        self.viewer_area.set_link_handler(self._handle_link)
         build_menu(self)
         build_toolbars(self)
-        self.set_scale(self.settings.get_float(SCALE_KEY, 1.0))
+        initial_scale = (
+            self.settings.get_float(SCALE_KEY, 1.0)
+            if scale is None
+            else scale
+        )
+        self.set_scale(initial_scale)
         self._sync_view_options()
 
         # The title has to exist before the first open: when that file is
         # rejected, the window would otherwise come up untitled and the [*]
         # modified marker would have nowhere to show.
         self.setWindowTitle("Heino Reader[*]")
-        if path is None or not self.open(path):
+        if path is None or not self.open(path, anchor=anchor):
             self.render()
 
     @property
@@ -304,6 +345,46 @@ class ViewerWindow(QMainWindow):
         if choice == "discard":
             return True
         return choice == "save" and self.save()
+
+    # ------------------------------------------- links and window lifetime
+
+    def _handle_link(self, url: QUrl) -> None:
+        target = classify_link(url, self._base_dir())
+        if target.kind == LINK_ANCHOR:
+            if target.fragment:
+                self.viewer_area.scroll_to_anchor(target.fragment)
+            return
+        if target.kind == LINK_MARKDOWN:
+            assert target.path is not None
+            self.open_in_new_window(target.path, anchor=target.fragment)
+            return
+        if target.kind == LINK_MISSING:
+            assert target.path is not None
+            QMessageBox.warning(
+                self,
+                "Heino Reader",
+                f"Cannot open {target.path.name}: {target.reason}.",
+            )
+            return
+        if target.kind == LINK_EXTERNAL and ask_external_link(
+            self, target.url.toLocalFile() or target.url.toString()
+        ):
+            open_external(target.url)
+
+    def open_in_new_window(
+        self, path: Path, *, anchor: str = ""
+    ) -> ViewerWindow:
+        """Open ``path`` in a new window."""
+        child = ViewerWindow(
+            path,
+            renderer=self.viewer_area.kind,
+            anchor=anchor,
+            scale=self.scale,
+        )
+        child.show()
+        child.raise_()
+        child.activateWindow()
+        return child
 
     def _update_edit_actions(self) -> None:
         """Match saving, undo/redo and formatting to the current mode."""
@@ -491,34 +572,38 @@ class ViewerWindow(QMainWindow):
 
     # ------------------------------------------------------------- render
 
-    def render(self) -> None:
-        """Show the document in the viewer."""
-        self.viewer_area.set_markdown(self.document.markdown)
+    def render(self, *, anchor: str = "") -> None:
+        """Show the document in the viewer, optionally at ``anchor``."""
+        self.viewer_area.set_markdown(self.document.markdown, anchor=anchor)
 
-    def render_now(self) -> None:
+    def render_now(self, *, anchor: str = "") -> None:
         """Render at once, dropping a pending live-render update.
 
         Used wherever a stale view would be visible: opening a file,
         switching the backend, changing the remote-image setting.
         """
         self.editor.timer.stop()
-        self.render()
+        self.render(anchor=anchor)
 
     # -------------------------------------------------------------- files
 
     def closeEvent(self, event) -> None:
         """Ask about unsaved changes before the window goes away."""
         if self._confirm_discard():
+            _LIVE_WINDOWS.discard(self)
             event.accept()
         else:
             event.ignore()
 
-    def open(self, path: Path, *, external: bool = False) -> bool:
+    def open(
+        self, path: Path, *, external: bool = False, anchor: str = ""
+    ) -> bool:
         """Show ``path``, asking about unsaved changes first.
 
         ``external`` marks a reload triggered by the file watcher: a file
         that is momentarily missing (delete-then-write saves) must then keep
-        its history entry instead of being dropped as gone.
+        its history entry instead of being dropped as gone. ``anchor``
+        scrolls to that heading/anchor once shown.
         """
         self.open_error = ""
         reason = rejection_reason(path)
@@ -546,7 +631,7 @@ class ViewerWindow(QMainWindow):
                 self.editor.clear_history()
         self._attach_path()
         self.history.remember(path)
-        self.render_now()
+        self.render_now(anchor=anchor)
         return True
 
     @Slot(str)

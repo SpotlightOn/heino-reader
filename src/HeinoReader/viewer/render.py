@@ -71,12 +71,64 @@ def _quote_close_qt(_renderer, tokens, index, options, env) -> str:
     return "</td></tr></table>\n"
 
 
+def _heading_text(inline) -> str:
+    """Plain text of an inline heading token (markup and link URLs dropped)."""
+    if inline is None or not inline.children:
+        return ""
+    return "".join(
+        child.content
+        for child in inline.children
+        if child.type in ("text", "code_inline")
+    )
+
+
+def _slugify(text: str) -> str:
+    """GitHub-style anchor slug: lowercase alphanumerics, ``-`` and ``_``."""
+    cleaned = "".join(
+        ch if ch.isalnum() or ch in " -_" else "" for ch in text.lower()
+    )
+    return cleaned.replace(" ", "-").strip("-")
+
+
+def _assign_heading_ids(state) -> None:
+    """Give every heading a unique ``id`` slug for ``#fragment`` links."""
+    used: set[str] = set()
+    tokens = state.tokens
+    for i, token in enumerate(tokens):
+        if token.type != "heading_open":
+            continue
+        inline = (
+            tokens[i + 1]
+            if i + 1 < len(tokens) and tokens[i + 1].type == "inline"
+            else None
+        )
+        base = _slugify(_heading_text(inline)) or "section"
+        slug = base
+        suffix = 1
+        while slug in used:
+            slug = f"{base}-{suffix}"
+            suffix += 1
+        used.add(slug)
+        token.attrSet("id", slug)
+
+
+def _heading_open_qt(renderer, tokens, index, options, env) -> str:
+    """Heading opening tag carrying a ``<a name=...>`` Qt can anchor to."""
+    token = tokens[index]
+    anchor = token.attrGet("id")
+    if anchor:
+        return f'<{token.tag}><a name="{escape(anchor, quote=True)}"></a>'
+    return renderer.renderToken(tokens, index, options, env)
+
+
 def _make_parser(*, qt: bool) -> MarkdownIt:
     parser = MarkdownIt("commonmark", {"html": True}).enable("table")
+    parser.core.ruler.push("heading_ids", _assign_heading_ids)
     parser.add_render_rule(
         "fence", _highlighted_fence_qt if qt else _highlighted_fence
     )
     if qt:
+        parser.add_render_rule("heading_open", _heading_open_qt)
         parser.add_render_rule("code_block", _indented_code_qt)
         parser.add_render_rule("blockquote_open", _quote_open_qt)
         parser.add_render_rule("blockquote_close", _quote_close_qt)
@@ -322,7 +374,10 @@ def _resolve_url(url: str, base_dir: Path) -> str:
     target = url[1:-1] if bracketed else url
     if not target or _has_scheme(target):
         return url
-    resolved = str((base_dir / target).resolve())
+    path_part, hash_sep, fragment = target.partition("#")
+    resolved = str((base_dir / path_part).resolve())
+    if hash_sep:
+        resolved = f"{resolved}#{fragment}"
     if bracketed or " " in resolved or "(" in resolved or ")" in resolved:
         return f"<{resolved}>"
     return resolved

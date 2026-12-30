@@ -191,8 +191,20 @@ def test_bare_targets_without_a_base_directory_are_not_opened(qtbot):
     assert view._link_url("other.md") is None
 
 
-def test_empty_and_anchor_targets_are_not_opened(qtbot):
+def test_empty_query_and_anchor_targets_are_not_opened(qtbot):
     view = make_view(qtbot, "text")
 
     assert view._link_url("") is None
     assert view._link_url("#chapter") is None
+    assert view._link_url("?page=2") is None
+
+
+def test_scroll_to_anchor_ignores_positions_cleared_from_the_document(qtbot):
+    view = make_view(
+        qtbot, "Intro paragraph before the heading text.\n\n# Target Heading\n"
+    )
+    assert view.scroll_to_anchor("target-heading") is True
+
+    view.clear()
+
+    assert view.scroll_to_anchor("target-heading") is False

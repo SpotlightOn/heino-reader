@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- Links to local Markdown files open in Heino Reader instead of an external
+  application — in their own window, at the top or at `#anchor` — so the
+  current window keeps its position and unsaved edits. In-page `#anchor`
+  links scroll to the heading in place.
+- External and local non-markdown links ask for confirmation before opening
+  in the system default application.
+
+### Fixed
+
+- Switching the Web Engine renderer on and off and then closing the window no
+  longer leaves a parked Chromium view behind that crashes on exit.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

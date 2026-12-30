@@ -7,9 +7,11 @@ backend is created lazily, so a Qt-rendered start never loads Chromium.
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from importlib.util import find_spec
 from pathlib import Path
 
+from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QSplitter, QWidget
 
 from .qt import QtMarkdownView
@@ -79,6 +81,7 @@ class ViewerArea:
         self._kind = kind if kind in RENDERERS else DEFAULT_RENDERER
         self._base_dir = base_dir
         self._zoom = 1.0
+        self._link_handler: Callable[[QUrl], None] | None = None
         self._views: dict[str, QWidget] = {}
         self.view = self._create(self._kind)
         self._views[self._kind] = self.view
@@ -92,13 +95,25 @@ class ViewerArea:
     def _create(self, kind: str) -> QWidget:
         view = create_markdown_view(kind, self._parent)
         view.set_base_dir(self._base_dir)
+        view.set_link_handler(self._link_handler)
         # Drops belong to the window, not to the viewer inside it.
         view.setAcceptDrops(False)
         return view
 
-    def set_markdown(self, text: str) -> None:
-        """Show ``text`` in the current backend."""
-        self.view.set_markdown(text)
+    def set_link_handler(
+        self, handler: Callable[[QUrl], None] | None
+    ) -> None:
+        """Route clicked links of every backend to ``handler``."""
+        self._link_handler = handler
+        for view in self._views.values():
+            view.set_link_handler(handler)
+
+    def set_markdown(self, text: str, *, anchor: str = "") -> None:
+        """Show ``text`` in the current backend, optionally at ``anchor``."""
+        self.view.set_markdown(text, anchor=anchor)
+
+    def scroll_to_anchor(self, anchor: str) -> bool:
+        return self.view.scroll_to_anchor(anchor)
 
     def set_zoom(self, scale: float) -> None:
         """Apply the zoom to the current view and remember it for the other."""
@@ -132,6 +147,9 @@ class ViewerArea:
         visible = old.isVisible()
         sizes = self._splitter.sizes()
         self._splitter.replaceWidget(self._splitter.indexOf(old), view)
+        # QSplitter.replaceWidget() unparents old into an orphan top-level window.
+        old.setParent(self._parent)
+        old.hide()
         if sizes:
             self._splitter.setSizes(sizes)
         self.view = view

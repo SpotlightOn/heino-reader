@@ -56,8 +56,8 @@ without touching your system Python. None of this needs root rights.
   right — like Ghostwriter, with a formatting toolbar and shortcuts.
 - **Light.** No Electron, no bundled browser process; the default install
   leaves QtWebEngine out.
-- **Native desktop app.** Drag & drop, `.md` file association, links opened with
-  xdg-open, toolbar icons in your system colors.
+- **Native desktop app.** Drag & drop, `.md` file association, external links
+  opened with xdg-open, toolbar icons in your system colors.
 
 ## Docs
 

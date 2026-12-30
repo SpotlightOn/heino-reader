@@ -21,7 +21,7 @@ from HeinoReader.viewer import (
     web_engine_available,
 )
 from HeinoReader.viewer.qt import QtMarkdownView
-from HeinoReader.viewer.render import markdown_to_html
+from HeinoReader.viewer.render import _qt_parser, markdown_to_html
 from HeinoReader.viewer.web import WebMarkdownView
 from HeinoReader.window import ViewerWindow
 
@@ -141,6 +141,7 @@ def test_both_backends_implement_the_view_contract():
             "set_base_dir",
             "set_code_wrap",
             "set_remote_images_enabled",
+            "scroll_to_anchor",
         ):
             assert callable(getattr(view_class, name)), name
 
@@ -178,6 +179,34 @@ def test_web_markup_keeps_plain_block_elements():
     assert "<blockquote>" in html
     assert 'class="codeblock"' not in html
     assert 'class="quote"' not in html
+
+
+def test_headings_get_github_style_ids_for_web():
+    html = markdown_to_html("## Internal Stuff\n\n## Internal Stuff\n\n## **Bold** `Code`")
+    assert '<h2 id="internal-stuff">Internal Stuff</h2>' in html
+    assert '<h2 id="internal-stuff-1">Internal Stuff</h2>' in html
+    assert '<h2 id="bold-code">' in html
+
+
+def test_qt_headings_carry_named_anchors():
+    html = markdown_to_html("## Internal Stuff\n", qt=True)
+    assert '<h2><a name="internal-stuff"></a>Internal Stuff</h2>' in html
+
+
+def test_empty_heading_gets_the_fallback_section_id():
+    html = markdown_to_html("#\n", qt=True)
+    assert '<h1><a name="section"></a></h1>' in html
+
+
+def test_heading_without_assigned_id_renders_a_plain_tag():
+    """Block-parsed tokens skip core rules, so they carry no id attribute."""
+    tokens = []
+    _qt_parser.block.parse("# Title\n", _qt_parser, {}, tokens)
+
+    html = _qt_parser.renderer.render(tokens, _qt_parser.options, {})
+
+    assert html.startswith("<h1>")
+    assert "<a name=" not in html
 
 
 # --------------------------------------------------------- backend isolation
@@ -245,6 +274,19 @@ def test_switching_to_the_current_backend_changes_nothing(qtbot, doc):
 
     assert window.viewer_area.switch(RENDERER_QT) is True
     assert window.viewer is view
+
+
+def test_a_parked_view_stays_owned_by_its_window(qtbot, doc, monkeypatch):
+    monkeypatch.setattr(
+        HeinoReader.viewer,
+        "create_markdown_view",
+        lambda kind, parent: QtMarkdownView(parent),
+    )
+    window = make_window(qtbot, doc, RENDERER_WEB)
+    parked = window.viewer
+    window.viewer_area.switch(RENDERER_QT)
+    assert parked.parent() is window
+    assert not parked.isWindow()
 
 
 def test_switching_to_a_backend_that_cannot_be_created_reports_it(

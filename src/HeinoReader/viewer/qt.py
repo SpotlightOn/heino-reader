@@ -9,7 +9,9 @@ in ``web.py`` can be switched on for faithful rendering.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import unquote
 
 from PySide6.QtCore import QPoint, Qt, QUrl
 from PySide6.QtGui import (
@@ -70,6 +72,9 @@ class QtMarkdownView(QTextEdit):
         # shown keeps the viewport width constant.
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self._base_dir: Path | None = None
+        self._link_handler: Callable[[QUrl], None] | None = None
+        self._anchors: dict[str, int] = {}
+        self._pending_anchor: str | None = None
         self._press_pos: QPoint | None = None
         self._last_open: tuple[str, float] | None = None
         self._has_images = False
@@ -104,8 +109,14 @@ class QtMarkdownView(QTextEdit):
     def set_base_dir(self, base_dir: Path | None) -> None:
         self._base_dir = base_dir
 
-    def set_markdown(self, text: str) -> None:
-        """Show a markdown document, rendered by the rich-text engine."""
+    def set_link_handler(
+        self, handler: Callable[[QUrl], None] | None
+    ) -> None:
+        """Receive clicked links instead of handing them to the system."""
+        self._link_handler = handler
+
+    def set_markdown(self, text: str, *, anchor: str = "") -> None:
+        """Render markdown, scrolling to ``anchor`` if given."""
         if self._base_dir is not None:
             text = _resolve_relative_paths(text, self._base_dir)
         html = markdown_to_html(text, qt=True)
@@ -117,10 +128,48 @@ class QtMarkdownView(QTextEdit):
         self._apply_image_resources()
         self._fit_tables()
         self._fit_images()
+        self._anchors = self._collect_anchors()
+        self._pending_anchor = anchor or None
         # setHtml() replaces the document and with it the scroll position,
         # which would throw a scrolled view back to the top on every
         # re-render - including the one after each pause while typing.
         self.verticalScrollBar().setValue(scroll)
+        self._apply_pending_anchor()
+
+    def _collect_anchors(self) -> dict[str, int]:
+        """Map ``<a name=...>`` anchor names to their character positions."""
+        anchors: dict[str, int] = {}
+        block = self.document().begin()
+        while block.isValid():
+            iterator = block.begin()
+            while not iterator.atEnd():
+                fragment = iterator.fragment()
+                if fragment.isValid() and fragment.charFormat().isAnchor():
+                    for name in fragment.charFormat().anchorNames():
+                        anchors.setdefault(name, fragment.position())
+                iterator += 1
+            block = block.next()
+        return anchors
+
+    def scroll_to_anchor(self, anchor: str) -> bool:
+        """Scroll so the named anchor sits at the top of the view."""
+        position = self._anchors.get(anchor)
+        if position is None:
+            return False
+        block = self.document().findBlock(position)
+        if not block.isValid():
+            return False
+        top = self.document().documentLayout().blockBoundingRect(block).top()
+        self.verticalScrollBar().setValue(max(0, round(top)))
+        return True
+
+    def _apply_pending_anchor(self) -> None:
+        """Apply ``_pending_anchor`` once visible; before show() scrollbar max is 0."""
+        if self._pending_anchor is None or not self.isVisible():
+            return
+        anchor = self._pending_anchor
+        self._pending_anchor = None
+        self.scroll_to_anchor(anchor)
 
     def _apply_stylesheet(self) -> None:
         """Hand Qt the stylesheet with line heights it can apply directly.
@@ -163,11 +212,16 @@ class QtMarkdownView(QTextEdit):
 
     # ------------------------------------------------------------ layout
 
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._apply_pending_anchor()
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._apply_content_width()
         self._fit_tables()
         self._fit_images()
+        self._apply_pending_anchor()
 
     def _apply_content_width(self) -> int:
         """Centre the text column and keep room above and below it.
@@ -396,7 +450,11 @@ class QtMarkdownView(QTextEdit):
         self._press_pos = None
         if moved > 4:  # a selection drag, not a click
             return
-        url = self._link_url(self._anchor_href(release_pos))
+        href = self._anchor_href(release_pos)
+        if href.startswith("#"):
+            self.scroll_to_anchor(unquote(href[1:]))
+            return
+        url = self._link_url(href)
         if url is None:
             return
         now = time.monotonic()
@@ -407,7 +465,7 @@ class QtMarkdownView(QTextEdit):
         ):
             return
         self._last_open = (url.toString(), now)
-        open_external(url)
+        (self._link_handler or open_external)(url)
 
     def _anchor_href(self, position: QPoint) -> str:
         """Return the link target under the given position, or an empty string."""
@@ -420,14 +478,20 @@ class QtMarkdownView(QTextEdit):
         return href
 
     def _link_url(self, href: str) -> QUrl | None:
-        """Turn an anchor target into a URL that xdg-open can handle."""
+        """Resolve an anchor target to a file or external URL, keeping #hash."""
         if not href or href.startswith("#"):
             return None
         url = QUrl(href)
         if url.scheme():
             return url
-        if self._base_dir is not None:
-            return QUrl.fromLocalFile(str((self._base_dir / href).resolve()))
-        if href.startswith("/"):
-            return QUrl.fromLocalFile(href)
-        return None
+        path = url.path()
+        if not path:
+            return None
+        if not path.startswith("/"):
+            if self._base_dir is None:
+                return None
+            path = str(self._base_dir / path)
+        resolved = QUrl.fromLocalFile(str(Path(path).resolve()))
+        if url.hasFragment():
+            resolved.setFragment(url.fragment())
+        return resolved

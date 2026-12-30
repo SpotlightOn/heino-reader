@@ -84,8 +84,7 @@ Viewing:
 | `Ctrl+O` | Open a file |
 | `Ctrl+S` | Save (edit mode) |
 | `Ctrl+Shift+S` | Save as… (edit mode) |
-| `Ctrl+W` | Close the window (one document per window) |
-| `Ctrl+Q` | Quit |
+| `Ctrl+W` / `Ctrl+Q` | Close the current window |
 
 Editing (edit mode only):
 
@@ -111,7 +110,16 @@ Formatting (edit mode only):
 
 ## Images, links and live reload
 
-- Links open with the system default application (`xdg-open`).
+- Links to another Markdown file open it in a new window, at the top or at
+  `#anchor` for targets such as `api.md#internal`. The current window stays
+  open with its scroll position and any unsaved edits.
+- `#anchor` links within the same document scroll to the heading in place.
+  Heading anchors use GitHub-style slugs (`Internal Stuff` → `internal-stuff`,
+  repeats get `-1`, `-2`).
+- Other links — web URLs, `mailto:`, and local non-markdown files — ask for
+  confirmation before opening in the system default application
+  (`xdg-open`); Cancel is the default. A link to a missing Markdown file
+  shows a warning.
 - Relative image and link paths resolve against the markdown file's directory;
   code blocks stay untouched.
 - Images scale down to the available width, aspect ratio preserved, and refit on

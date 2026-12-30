@@ -9,6 +9,20 @@ uv run python -m pytest        # run the test suite
 uv run python -m pytest --cov --cov-report=term-missing   # with coverage
 ```
 
+## Diff coverage
+
+Codecov checks patch coverage (currently 97.88 %) on changed executable lines
+only — `--cov-report=term-missing` does not show which of those lines are in
+the PR diff. Run this before pushing; it runs pytest with CI's flags, counts
+the working tree against `origin/main` and exits 1 below the target:
+
+```sh
+uv run python scripts/check_diff_coverage.py
+```
+
+`--skip-tests` reuses an existing `coverage.xml`; `--base` and `--min` override
+the defaults.
+
 ## Dependencies
 
 The app depends on `pyside6-essentials` only. QtWebEngine is the optional extra
@@ -55,6 +69,7 @@ src/HeinoReader/      the package
   files.py              file validation (no binary/oversized files)
   settings.py           persistent settings in the XDG config directory
   history.py            recently opened files and the Open Recent menu
+  links.py              link classification (new window, anchor or external)
   icons.py              toolbar icons (Material SVGs, theme fallbacks)
   utils.py              small shared helpers
   icon.svg              the application icon
@@ -75,7 +90,7 @@ src/HeinoReader/      the package
     line_numbers.py       optional line-number gutter (View menu)
     dialogs.py            insert dialogs (link, image, table)
 tests/                pytest + pytest-qt suite
-scripts/              install scripts and the PySide6 crash check
+scripts/              install scripts, PySide6 crash check, diff coverage check
 main.py               entry point for PyInstaller builds
 ```
 
